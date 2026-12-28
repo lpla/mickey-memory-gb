@@ -12,7 +12,7 @@ Can you remember where you saw Goofy when the next card says **GOOFY**? Start wi
 
 Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge works in monochrome and colour. If you have the source tree, [build the ROM](#build) first.
 
-1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default.
+1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default. Wait 30 seconds and the settings open automatically.
 2. Press **A** to see the settings. Leave the first three rows at **Two characters**, **8 cards** and **Solo**. Press **A** again to deal.
 3. Move the corners with the D-pad and turn two cards with **A**. A match earns 10 points and clears the pair. Missed cards turn back over.
 4. Save **B** until you need it. Each player gets one look at the whole board per deal. The small board stays visible for three seconds, the larger boards for two.
@@ -48,7 +48,9 @@ The game ends when fewer than two non-bomb cards remain. You can finish with a c
 
 ### Sound
 
-On the last settings row, switch between **PCM**, **Game Boy** and **Off**. Each change restarts the title music so you can compare the same passage. PCM combines sampled sound with the other Game Boy channels. Game Boy uses the pulse, wave and noise generators for the music. Both share the same in-game effects. The choice lasts until you turn the game off.
+The title tune plays once. The group photo at the end of a deal moves once and holds its last pose while the music finishes. **A** deals again and **B** opens the settings. Either choice stops the ending music.
+
+Settings open in silence. On the last row, choose **PCM**, **Game Boy** or **Off**. Selecting either arrangement previews the title from the beginning so you can compare the same passage. PCM combines sampled sound with the other Game Boy channels. Game Boy uses the pulse, wave and noise generators for the music. Both share the same in-game effects. The choice lasts until you turn the game off.
 
 ## Build
 

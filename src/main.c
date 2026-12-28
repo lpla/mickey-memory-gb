@@ -29,8 +29,8 @@ uint8_t scene, cursor, color, menu_row;
 static uint16_t seconds, last_solo_tick;
 uint16_t solo_seconds;
 static uint8_t flip_stage, keys, pressed, feedback_due, logo_index, computer_slot, repeat_frames, direction;
-/* All three timestamps are in 1/120 s units. Only repeat_frames above
- * counts display refreshes. Pause must move both active deadlines. */
+/* All three timestamps are in 1/120 s units. The cursor repeat delay
+ * and the card preview count refreshes. Pause moves both active deadlines. */
 static uint16_t scene_start, turn_tick, cpu_start;
 
 /* ES is the DOS default. Keep the hardware button codes distinct
@@ -164,9 +164,14 @@ static void watch_buttons(uint8_t allowed) {
     watch_mask = allowed;
 }
 
+/* On DOS the title and the group photo each play one cue. The setup
+ * screen is quiet, even if the player leaves either cue halfway through.
+ * Keep this boundary here so the guide and the pause exit behave alike.
+ * The sound row can still request an explicit preview in configure(). */
 static void settings(void) {
     static const palette_color_t glove[] = {RGB(31, 31, 31), RGB(1, 1, 2), RGB(20, 21, 21),
                                             RGB(31, 31, 31)};
+    quiet();
     if (scene == COVER || scene == GUIDE)
         watch_buttons(J_A | J_START | J_B);
     scene = SETTINGS;
@@ -214,6 +219,11 @@ static void paper(uint8_t bank, uint8_t slot) {
     }
     present();
 }
+
+/* Measured from the first title image to setup in the Spanish version.
+ * The clock runs at 120 Hz in all sound modes. Waiting for the last audio
+ * packet instead would make the muted title disappear immediately. */
+enum { COVER_TICKS = 30 * 120 };
 
 static void cover(void) {
     /* Stop a preview before drawing the cover. Otherwise a last attack
@@ -458,8 +468,10 @@ static void playing(uint16_t t) {
         --table.peek[table.player];
         scene = PEEK;
         draw_board(1);
-        trigger(4);
+        /* Time the visible page, including sound setup. An interrupt
+         * during trigger() must not move the start into the next tick. */
         scene_start = now();
+        trigger(4);
         return;
     }
     move_cursor();
@@ -538,7 +550,7 @@ static void update(uint16_t t) {
     uint8_t ok = pressed & (J_A | J_START);
     /* The page flip must fit in this VBlank even when TIM also feeds
      * the DAC. The solo clock can wait for the next board refresh. */
-    if (scene == PEEK && elapsed >= (options.size ? 240u : 360u)) {
+    if (scene == PEEK && (uint8_t)(sys_time - peek_start) >= (options.size ? 119 : 179)) {
         watch_buttons(J_START);
         scene = PLAY;
         close_peek();
@@ -572,7 +584,7 @@ static void update(uint16_t t) {
             intro_logo(1);
         break;
     case COVER:
-        if (ok) {
+        if (ok || (!pressed && elapsed >= COVER_TICKS)) {
             menu_row = 0;
             settings();
         } else if (pressed & J_SELECT)
@@ -580,6 +592,7 @@ static void update(uint16_t t) {
         else if (pressed & (J_LEFT | J_RIGHT)) {
             english ^= 1;
             paper(11, english);
+            scene_start = now();
         } else if (pressed & J_B)
             lesson(0);
         break;
@@ -587,6 +600,7 @@ static void update(uint16_t t) {
         if (pressed & J_B) {
             scene = COVER;
             paper(11, english);
+            scene_start = now();
         } else if (leaf && (pressed & J_LEFT))
             lesson(leaf - 1);
         else if (ok || (pressed & J_RIGHT)) {
@@ -669,11 +683,18 @@ static void update(uint16_t t) {
             settings();
         break;
     case END:
-        animate_group(elapsed);
         if (ok)
             new_game();
         else if (pressed & J_B)
             settings();
+        else if (next_frame <= FINAL_STEPS) {
+            /* DOS holds the last pose while the music plays out.
+             * A large tile change can span several refreshes on DMG.
+             * Catch a quick replay or exit even if the player releases
+             * the button before the next foreground poll. */
+            watch_buttons(J_A | J_START | J_B);
+            animate_group(elapsed);
+        }
         break;
     }
 }

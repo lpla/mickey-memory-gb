@@ -47,6 +47,8 @@ For an ordinary portrait, the artwork index is `deck × pool + id`. On the small
 
 **Why the whole board can appear at once.** The largest preview needs 24 × 9 = 216 tiles. The last 40 carry the board alphabet. [`draw_board()` and `close_peek()`](../src/screen.h) use the other background map and switch tile addressing. This preserves the ordinary card faces while the preview borrows space from the cursor and control strip. On colour hardware, clear the attribute at the same time as the tile number.
 
+The preview is measured in visible refreshes. At 59.73 Hz, two seconds round to 119 frames and three to 179. Record the low byte of `sys_time` when `flip_map(1)` makes the cards visible. Subtract that byte modulo 256 to tell when to close. Both durations fit, even when the counter starts near 255. The timer interrupt can delay a return from `vsync()` past the end of VBlank. Both directions therefore check the current line and defer the switch if the LCD has already started drawing.
+
 ## Two clocks and two music readers
 
 [`tick()`](../src/audio.h) runs 512 times per second. It adds 60 to an eight-bit accumulator. Each overflow advances the game by one tick, giving 512 × 60 / 256 = 120 ticks per second. Muting the audio must leave this clock running. The foreground draws once per vertical blank. Unsigned subtraction keeps a short elapsed interval valid across a 16-bit wrap.
@@ -54,6 +56,18 @@ For an ordinary portrait, the artwork index is `deck × pool + id`. On the small
 - **Game Boy.** [`native_tick()`](../src/native.h) reads six-byte rows in bank 7. A little-endian tick is followed by three pitch indices and a percussion event. Sustained notes keep their envelopes. The wave channel needs its triangle restored after a PCM effect.
 - **PCM.** A packet holds 16 bytes of wave data, one flag byte and six bytes for the pulse and noise registers. Its 32 samples last one interrupt. 712 packets fit in a bank with eight bytes left over. The reader switches banks at `$7FF8`. Effects have 16-byte blocks and switch at `$8000`.
 - **Shared bank window.** An interrupt borrows the window, reads a packet and restores `CURRENT_BANK`. Changing the foreground bank variable inside the interrupt could make a picture upload continue in the middle of a song.
+
+### What should stop a song?
+
+Follow `cover()`, `settings()` and `result()` in [main.c](../src/main.c). In the Spanish DOS game, the title gives way to setup after about 30 seconds. Pressing a key earlier cuts the title tune. At the end, the cast moves once. The replay question can remain on screen after the music ends. Choosing a new game returns to quiet settings.
+
+The handheld shows the two replay buttons with the photo. The picture, its animation and the audio have separate lifetimes.
+
+- The title uses 3,600 game ticks. Waiting for the final audio packet would make the muted title disappear at once. The guide and credits can be read at the player's pace.
+- `quiet()` publishes the silent track before disabling the four sound channels. Call it when entering setup, whichever screen led there. Changing the sound row can explicitly request a new preview.
+- `animate_group()` applies 59 sets of changes to the first image, one every 20 ticks. While tiles are being copied, the timer watches A, B and Start. A quick tap can begin and end before the main loop polls again. A held key must still count only once.
+
+To check a change, leave the title untouched, skip it on a second run, then finish a deal. Use B once while the cast moves and once after it stops. Repeat in both music modes and with sound off. Check the first silent screen as well as the first audible note.
 
 ## Try a small change
 

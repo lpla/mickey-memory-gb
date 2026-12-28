@@ -310,6 +310,26 @@ static void scoreboard(void) {
     set_bkg_tiles(0, 16, 20, 2, STRIPS + 0x800 + index * 40u);
 }
 
+/* Count actual refreshes while the hidden faces are on the LCD.
+ * 119 and 179 frames are the nearest whole frames to 2 and 3 seconds
+ * at 59.73 Hz. Both fit in the low byte, even across a wrap. */
+static uint8_t peek_start;
+
+/* TIM may delay a return from vsync() past line 153. Check both
+ * directions of the flip and reserve the last VBlank line as a guard.
+ * Only the register write needs protection, never the wait itself. */
+static uint8_t flip_map(uint8_t reveal) __critical {
+    uint8_t line = LY_REG;
+    if (line < 144 || line >= 153)
+        return 0;
+    if (reveal) {
+        LCDC_REG |= LCDCF_BG8000 | LCDCF_BG9C00;
+        peek_start = (uint8_t)sys_time;
+    } else
+        LCDC_REG &= ~(LCDCF_BG8000 | LCDCF_BG9C00 | LCDCF_WIN9C00);
+    return 1;
+}
+
 /* Normal play uses signed tile numbers: backs and open cards are
  * at $9000..95ff. A reveal can reuse $8000..8d7f for all 216 faces.
  * Only the pointer objects and the command strip overlap that range.
@@ -335,29 +355,18 @@ static void draw_board(uint8_t peek) {
     }
     scoreboard();
     if (peek) {
-        vsync();
-        LCDC_REG |= LCDCF_BG8000 | LCDCF_BG9C00;
+        while (!flip_map(1))
+            vsync();
     } else {
         focus();
         present();
     }
 }
 
-/* A late timer interrupt between reading LY and changing LCDC could
- * otherwise tear the first line. The final VBlank line is reserved as
- * a guard. This check and the switch take much less than one line. */
-static uint8_t restore_map(void) __critical {
-    uint8_t line = LY_REG;
-    if (line < 144 || line >= 153)
-        return 0;
-    LCDC_REG &= ~(LCDCF_BG8000 | LCDCF_BG9C00 | LCDCF_WIN9C00);
-    return 1;
-}
-
 static void close_peek(void) {
     /* The main loop normally just left vsync(). Only wait again when
      * an intervening clock update has used the rest of VBlank. */
-    while (!restore_map())
+    while (!flip_map(0))
         vsync();
     /* The normal card map survived the reveal. Only restore the cursor
      * and the part of the command atlas that overlaps the other page. */
