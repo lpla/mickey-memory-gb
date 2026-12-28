@@ -1,0 +1,62 @@
+# From a button press to a pair
+
+[Back to the game](../README.md) · [Card data](#find-a-picture) · [Sound](#two-clocks-and-two-music-readers) · [First change](#try-a-small-change)
+
+The rules fit in one portable C file. The Game Boy code has two jobs that the rules never see. It decides when an input can count, then it makes the result visible and audible. This split lets you change how a card turns without changing who gets the points.
+
+## Follow one turn
+
+Open [memory.h](../src/memory.h) beside [main.c](../src/main.c). Three numbers often get confused. A **slot** is a position on the board, an **id** tells you which ordinary cards match and a **deck** tells the renderer how to show that id. In Character / Name, two different decks share the same id.
+
+1. `main()` waits for a display refresh. `keys` contains held buttons. `pressed` contains new presses, including the first short tap caught during a long transfer. `watch_buttons()` restricts those taps to actions valid on the destination screen.
+2. In `PLAY`, `playing()` sends an A press to `select_card()`. [`choose()`](../src/memory.c) rejects an unavailable slot. Otherwise it exposes the card, records the slot and returns an event. A first bomb resolves without a second pick.
+3. `turning()` hides the outer columns at tick 8, clears the centre at 18, shows the new centre at 25 and restores the whole face at 40. These are elapsed 120 Hz ticks. One slow display frame may cross more than one threshold.
+4. `FIRST` returns to play. A decision goes to `READ`. With one Luck card, the rules have already found a third slot. [`card()`](../src/screen.h) keeps it covered until `PARTNER` so the player sees why it goes away.
+5. `resolve()` copies the affected slot numbers, then `settle()` updates points, turn and memory and clears the choices. Redraw only the copied slots. A player can win with bombs still in place.
+
+For example, consider a picture in slot 2, its name in slot 6 and a Luck card in slot 1. Choosing 2 then 1 sets `first = 2`, `second = 1` and `automatic = 6`. The event is `WILD`, the score increases once, and the same player chooses again. This is a useful case for checking a change to the flip animation.
+
+## Reproduce a deal
+
+[`deal()`](../src/memory.c) takes a 16-bit seed. `new_game()` mixes button timing with the hardware divider and the display clock. To replay a report, inspect `deal_seed` in a debugger and call `deal()` with that value in a local build. Keep the options and sequence of choices the same.
+
+The three sizes use 8, 14 and 24 possible ordinary identities respectively. A 15-slot board reserves an extra wild card. The shuffle performs 256 swaps, including swaps with the same slot. A random byte outside the requested range is discarded. Replacing that loop with a remainder changes later draws.
+
+[`random.h`](../src/random.h) gives the SM83 register loop and its portable C equivalent. `E:` comments in the rules identify locations in the loaded Spanish executable, `D:` its data segment. These offsets are clues about the rules, never pointers into the Game Boy ROM.
+
+### What the opponent knows
+
+`notice()` remembers slots that turn face down again, with the newest at index 15. It removes repeats. `computer()` tests that history against one row of `chance`. A value of 100 means 100 chances in 256. Even a zero threshold consumes a draw for an available observation. Both choices are planned together, including on a turn that ends with a first-card bomb. Resuming a paused turn must keep that plan.
+
+## Find a picture
+
+[The packer](../tools/cartridge.py) builds a 64-bank ROM. Bank 0 is always visible. Selecting a different 16 KiB bank changes the bytes visible at `$4000–$7FFF`.
+
+| Banks | Input under [native/](../native) | Reader |
+| --- | --- | --- |
+| 0 | Linked program | `main.c` and `memory.c` |
+| 1–3 | `cards-8`, `cards-15`, `cards-24` | `card()` and `paint()` |
+| 4 | `portraits`, including the type and menu artwork | `setup_screen()`, `balloon()` |
+| 5–6, 8–9 | Spanish and English word cards, split at the bank edge | `card()` |
+| 7, 10 | `songs`, `celebration` and the English balloons | `start_native()`, `animate_group()`, `advice()` |
+| 11–15 | Covers, guide pages, special cards, opening and control strips | `paper()`, `card()`, `scoreboard()` |
+| 16–37, 38–59 | `pcm-ending`, `pcm-title` | `next_block()` |
+| 60–63 | `effects` | `trigger()` and `next_block()` |
+
+For an ordinary portrait, the artwork index is `deck × pool + id`. On the small board, a card is 4 × 6 tiles. Each picture occupies 24 × 17 = 408 bytes. The first 384 bytes are 24 Game Boy tiles, followed by 24 colour attributes. To find the second portrait, start at byte 408 of `cards-8.bin`. Within each tile the low and high bitplanes alternate by row. Bit 7 is the leftmost pixel. Word cards use a different lookup to keep the letters readable. A word can cross a bank boundary.
+
+**Why the whole board can appear at once.** The largest preview needs 24 × 9 = 216 tiles. The last 40 carry the board alphabet. [`draw_board()` and `close_peek()`](../src/screen.h) use the other background map and switch tile addressing. This preserves the ordinary card faces while the preview borrows space from the cursor and control strip. On colour hardware, clear the attribute at the same time as the tile number.
+
+## Two clocks and two music readers
+
+[`tick()`](../src/audio.h) runs 512 times per second. It adds 60 to an eight-bit accumulator. Each overflow advances the game by one tick, giving 512 × 60 / 256 = 120 ticks per second. Muting the audio must leave this clock running. The foreground draws once per vertical blank. Unsigned subtraction keeps a short elapsed interval valid across a 16-bit wrap.
+
+- **Game Boy.** [`native_tick()`](../src/native.h) reads six-byte rows in bank 7. A little-endian tick is followed by three pitch indices and a percussion event. Sustained notes keep their envelopes. The wave channel needs its triangle restored after a PCM effect.
+- **PCM.** A packet holds 16 bytes of wave data, one flag byte and six bytes for the pulse and noise registers. Its 32 samples last one interrupt. 712 packets fit in a bank with eight bytes left over. The reader switches banks at `$7FF8`. Effects have 16-byte blocks and switch at `$8000`.
+- **Shared bank window.** An interrupt borrows the window, reads a packet and restores `CURRENT_BANK`. Changing the foreground bank variable inside the interrupt could make a picture upload continue in the middle of a song.
+
+## Try a small change
+
+To start with the object deck, change `options.association = CHARACTERS` in [`main()`](../src/main.c) to `options.association = OBJECTS`. Run `make`. The first settings row should now say **Objeto / Objeto** or **Two objects**. The first board should still have eight cards. Change to Character / Name and confirm the mixed game still works. Revert that one line when done. If a script edits and rebuilds in the same second, older Make versions can miss the change. Use `make clean && make` for a fresh build.
+
+For a change to the rules, check a normal match, a miss, a bomb on either choice and a wild match. For display work, try all three board sizes in both languages on DMG (original Game Boy) and CGB (Game Boy Color). Open a card, preview, pause and resume. The first face, the score and the remaining preview allowance should agree. For sound work, switch PCM → Game Boy → Off, then deal. Check that the clock and card flips continue in silence.

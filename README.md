@@ -1,0 +1,75 @@
+# Mickey Memory GB
+
+An unofficial Game Boy and Game Boy Color port of **Mickey · Juego para memorizar**, the Spanish MS-DOS game from Disney Software.
+
+Can you remember where you saw Goofy when the next card says **GOOFY**? Start with identical pictures, then try matching faces to names or objects to words. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
+
+**[Play](#play)** · [Special cards](#special-cards) · [Sound](#sound) · [Build](#build) · [Inside the game](docs/engine.md)
+
+![Spanish title screen on Game Boy and an English 24-card preview on Game Boy Color](docs/preview.png)
+
+## Play
+
+Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge works in monochrome and colour. If you have the source tree, [build the ROM](#build) first.
+
+1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default.
+2. Press **A** to see the settings. Leave the first three rows at **Two characters**, **8 cards** and **Solo**. Press **A** again to deal.
+3. Move the corners with the D-pad and turn two cards with **A**. A match earns 10 points and clears the pair. Missed cards turn back over.
+4. Save **B** until you need it. Each player gets one look at the whole board per deal. The small board stays visible for three seconds, the larger boards for two.
+
+| Where | Buttons |
+| --- | --- |
+| Title | **A** or **Start** opens settings, **B** opens the guide, **Select** shows credits |
+| Guide | **Left** goes back a page, **Right** or **A** advances, **B** returns to the title |
+| Settings | **Up/Down** selects a row, **Left/Right** changes it, **A** or **Start** deals, **B** returns |
+| Your turn | D-pad moves, **A** flips, **B** previews, **Start** pauses while choosing |
+| Reading a result | **A** or **Start** advances once the cards have opened |
+| Pause | **A** or **Start** resumes, **B** goes back to settings and ends this deal |
+| Final score | **A** plays another deal with the same settings, **B** changes them |
+
+### Try a harder deal
+
+- **Five ways to pair.** Match two words, two objects or two characters. In the mixed games, look for the matching word or name. Two different drawings can belong together.
+- **Two players.** Pass the console after a miss or a timeout. Keep playing after a match. The score line marks the current player. The computer choices are Goofy, Daisy and Mickey. They remember some of your misses, too.
+- **Two clocks.** Read Time controls how long a result stays visible, from one to three seconds. Timer limits a competitive turn. In Solo the clock measures elapsed time and keeps running during a preview. Pause stops it.
+- **A challenge.** Try 24 cards and Character / Name against Mickey. Before you spend your preview, try to recall which unmatched cards he has already seen.
+
+### Special cards
+
+A 15-card deal always has one extra **Luck** card, even in Solo. In a competitive game you can also choose combinations of luck cards and bombs.
+
+| You turn up | What happens |
+| --- | --- |
+| Luck and an ordinary card | Its partner appears automatically. All three leave the table for 10 points. |
+| Two Luck cards | Both disappear for 20 points. |
+| A bomb | The turn ends immediately. The bomb disappears, an ordinary card turns back over, and a revealed Luck card is spent. |
+
+The game ends when fewer than two non-bomb cards remain. You can finish with a card still on the table.
+
+### Sound
+
+On the last settings row, switch between **PCM**, **Game Boy** and **Off**. Each change restarts the title music so you can compare the same passage. PCM combines sampled sound with the other Game Boy channels. Game Boy uses the pulse, wave and noise generators for the music. Both share the same in-game effects. The choice lasts until you turn the game off.
+
+## Build
+
+Install [GBDK-2020 4.5.0](https://github.com/gbdk-2020/gbdk-2020/releases/tag/4.5.0), GNU Make and Python 3.8 or newer. Use a shell with `mkdir` and `rm`. From the directory containing this README run
+
+```sh
+make GBDK_HOME=/path/to/gbdk
+```
+
+`GBDK_HOME` points to the directory containing `bin/lcc`. If `lcc` is on your PATH, just run `make`. The result is **`build/Mickey.gb`**, a 1 MiB dual-mode MBC5 ROM. `make clean` removes the build directory. This game does not use save RAM.
+
+All inputs are here, including converted artwork and both music arrangements. No network connection, DOS installation or Python packages are needed for the build.
+
+## Make a change
+
+[Follow one button press](docs/engine.md) from the D-pad to the rules, the LCD and the sound driver. The guide includes a small first edit and a map of the card data.
+
+For a bug report, include the emulator and model, language, board size, pairing mode, opponent, special cards and the last two choices you made. If it only happens during a preview or a pause, say which key was held when play resumed. For a fix, explain what should happen and try the same situation in both monochrome and colour.
+
+## Credits
+
+Original game by **Disney Software**. Game Boy and Game Boy Color port by **Leopoldo Pla ([@lpla](https://github.com/lpla))**, 2026.
+
+This is an independent fan project. The original characters, names, artwork and audio belong to their respective owners.

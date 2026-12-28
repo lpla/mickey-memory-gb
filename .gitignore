@@ -1,0 +1,9 @@
+/build/
+__pycache__/
+*.py[cod]
+*.gb
+*.gbc
+*.sav
+*.s[0-9]
+*.state
+.DS_Store

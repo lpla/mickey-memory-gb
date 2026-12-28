@@ -1,0 +1,31 @@
+# Run from the repository root. Set GBDK_HOME to the directory that
+# contains bin/lcc, or leave it unset to use lcc from PATH.
+LCC := $(if $(GBDK_HOME),$(GBDK_HOME)/bin/lcc,lcc)
+PYTHON ?= python3
+ROM := build/Mickey.gb
+OBJECTS := build/main.o build/memory.o
+CFLAGS_GB := -msm83:gb -Inative
+
+.PHONY: all clean
+all: $(ROM)
+
+build:
+	mkdir -p $@
+
+build/%.o: src/%.c Makefile src/memory.h | build
+	"$(LCC)" $(CFLAGS_GB) -c -o $@ $<
+
+# The implementation headers share state with main.c within fixed ROM.
+build/main.o: src/audio.h src/native.h src/screen.h native/media.h
+build/memory.o: src/random.h
+
+# Link only the code first. The second bank must be empty so the packer
+# can replace it with the first deck. Type 19h is MBC5 without save RAM.
+build/program.gb: $(OBJECTS)
+	"$(LCC)" $(CFLAGS_GB) -Wm-yt0x19 -Wm-ynMICKEYES -Wl-m -Wl-j -Wm-yo2 -Wm-yc -o $@ $^
+
+$(ROM): build/program.gb tools/cartridge.py $(wildcard native/*.bin)
+	$(PYTHON) tools/cartridge.py "$<" "$@"
+
+clean:
+	rm -rf build
