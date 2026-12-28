@@ -1,6 +1,8 @@
-# Run from the repository root. Set GBDK_HOME to the directory that
-# contains bin/lcc, or leave it unset to use lcc from PATH.
-LCC := $(if $(GBDK_HOME),$(GBDK_HOME)/bin/lcc,lcc)
+# lcc locates sdcc and its libraries relative to the invocation path.
+# Running the bare name can make it fall back to /opt/gbdk instead.
+LCC_PATH := $(if $(GBDK_HOME),$(GBDK_HOME)/bin/lcc,$(shell command -v lcc))
+# Evaluate only in a compile or link recipe, so make clean works without GBDK.
+LCC = $(if $(LCC_PATH),$(LCC_PATH),$(error Set GBDK_HOME or add bin/lcc to PATH))
 PYTHON ?= python3
 ROM := build/Mickey.gb
 OBJECTS := build/main.o build/memory.o
