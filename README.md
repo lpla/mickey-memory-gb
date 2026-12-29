@@ -2,35 +2,44 @@
 
 An unofficial Game Boy and Game Boy Color port of **Mickey · Juego para memorizar**, the Spanish MS-DOS game from Disney Software.
 
-Can you remember where you saw Goofy when the next card says **GOOFY**? Start with identical pictures, then try matching faces to names or objects to words. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
+Turn over two cards and find the twins. Compare the little pictures below the board, even when a card says **GOOFY** in a language you cannot read. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
 
 **[Play](#play)** · [Special cards](#special-cards) · [Sound](#sound) · [Build](#build) · [Inside the game](docs/engine.md)
 
-![Spanish title screen on Game Boy and an English 24-card preview on Game Boy Color](docs/preview.png)
+![The picture menu on Game Boy and a word matched to its picture on Game Boy Color](docs/preview.png)
 
 ## Play
 
 Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge works in monochrome and colour. If you have the source tree, [build the ROM](#build) first.
 
 1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default. Wait 30 seconds and the settings open automatically.
-2. Press **A** to see the settings. Leave the first three rows at **Two characters**, **8 cards** and **Solo**. Press **A** again to deal.
-3. Move the corners with the D-pad and turn two cards with **A**. A match earns 10 points and clears the pair. Missed cards turn back over.
+2. Press **A** to see the settings. Look for two Mickey silhouettes, a grid of eight cards and one player. Those are the defaults. Press **A** again to deal.
+3. Move the frame with the D-pad and turn two cards with **A**. A match earns 10 points and clears the pair. Missed cards turn back over.
 4. Save **B** until you need it. Each player gets one look at the whole board per deal. The small board stays visible for three seconds, the larger boards for two.
+
+**Playing before learning to read.** Press **A** at the title, then **A** at the glove. The two question marks below the cards fill in as you play. Two identical pictures and a check mark mean a match. A cross means try again. A trophy marks the winner. At the end, **A** with the circular arrow plays again and **B** with the list goes back to settings. For an illustrated example, press **B** at the title.
 
 | Where | Buttons |
 | --- | --- |
 | Title | **A** or **Start** opens settings, **B** opens the guide, **Select** shows credits |
 | Guide | **Left** goes back a page, **Right** or **A** advances, **B** returns to the title |
 | Settings | **Up/Down** selects a row, **Left/Right** changes it, **A** or **Start** deals, **B** returns |
+| First settings row, when a word or name is shown | **Select** switches between the eye (pictures) and ABC (reading practice) |
 | Your turn | D-pad moves, **A** flips, **B** previews, **Start** pauses while choosing |
 | Reading a result | **A** or **Start** advances once the cards have opened |
 | Pause | **A** or **Start** resumes, **B** goes back to settings and ends this deal |
 | Final score | **A** plays another deal with the same settings, **B** changes them |
 
+### Reading practice
+
+The triangle stands for an object, the mouse ears for a character and ABC for a written card. Left and Right cycle through the five combinations in the DOS order. The eye is on by default. Flipping a word shows its picture in the small panel. A preview with **B** shows the picture side of all written cards for the usual two or three seconds.
+
+For a spelling challenge, choose a combination containing ABC and press **Select** on the first row. The eye beside the Select button changes to ABC. Now word cards stay written during previews and the panel shows a neutral ABC tile instead of supplying the picture. The choice lasts until you switch it back or turn off the console.
+
 ### Try a harder deal
 
 - **Five ways to pair.** Match two words, two objects or two characters. In the mixed games, look for the matching word or name. Two different drawings can belong together.
-- **Two players.** Pass the console after a miss or a timeout. Keep playing after a match. The score line marks the current player. The computer choices are Goofy, Daisy and Mickey. They remember some of your misses, too.
+- **Two players.** Pass the console after a miss or a timeout. Keep playing after a match. Two arrows point at the current player. The small pennant beside the score stays visible when you open a card. The computer choices are Goofy, Daisy and Mickey. They remember some of your misses, too.
 - **Two clocks.** Read Time controls how long a result stays visible, from one to three seconds. Timer limits a competitive turn. In Solo the clock measures elapsed time and keeps running during a preview. Pause stops it.
 - **A challenge.** Try 24 cards and Character / Name against Mickey. Before you spend your preview, try to recall which unmatched cards he has already seen.
 
@@ -62,7 +71,7 @@ make GBDK_HOME=/path/to/gbdk
 
 `GBDK_HOME` points to the directory containing `bin/lcc`. If `lcc` is on your PATH, just run `make`. The result is **`build/Mickey.gb`**, a 1 MiB dual-mode MBC5 ROM. `make clean` removes the build directory. This game does not use save RAM.
 
-All inputs are here, including converted artwork and both music arrangements. No network connection, DOS installation or Python packages are needed for the build.
+All inputs are here, including converted artwork and both music arrangements. Edit [the word lists](native/words.tsv) to change a name once for both the paper card and its caption. No network connection, DOS installation or Python packages are needed for the build.
 
 ## Make a change
 

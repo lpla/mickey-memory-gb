@@ -34,12 +34,15 @@ The three sizes use 8, 14 and 24 possible ordinary identities respectively. A 15
 
 | Banks | Input under [native/](../native) | Reader |
 | --- | --- | --- |
-| 0 | Linked program | `main.c` and `memory.c` |
+| 0 | Fixed program, audio interrupt and bank switching | `main.c` and `memory.c` |
 | 1–3 | `cards-8`, `cards-15`, `cards-24` | `card()` and `paint()` |
 | 4 | `portraits`, including the type and menu artwork | `setup_screen()`, `balloon()` |
-| 5–6, 8–9 | Spanish and English word cards, split at the bank edge | `card()` |
-| 7, 10 | `songs`, `celebration` and the English balloons | `start_native()`, `animate_group()`, `advice()` |
-| 11–15 | Covers, guide pages, special cards, opening and control strips | `paper()`, `card()`, `scoreboard()` |
+| 5–6, 8–9 | Word cards from [words.tsv](../native/words.tsv), plus end animation changes and the glove in 6 | `card()` |
+| 7 | Songs, Spanish dialogue and the final pattern dictionary | `start_native()`, `balloon()`, `animate_group()` |
+| 9, 10 | Settings patches in 9. Rule code, English dialogue and settings maps in 10 | `option_row()`, `settings()`, [memory.c](../src/memory.c) |
+| 11–13 | Title and the illustrated guide | `paper()` |
+| 14 | Special cards, board fonts, command and seat maps, badges and small-deck illustrations | `scoreboard()`, `example()`, `badge()` |
+| 15 | Opening logos | `intro_logo()` |
 | 16–37, 38–59 | `pcm-ending`, `pcm-title` | `next_block()` |
 | 60–63 | `effects` | `trigger()` and `next_block()` |
 
@@ -48,6 +51,32 @@ For an ordinary portrait, the artwork index is `deck × pool + id`. On the small
 **Why the whole board can appear at once.** The largest preview needs 24 × 9 = 216 tiles. The last 40 carry the board alphabet. [`draw_board()` and `close_peek()`](../src/screen.h) use the other background map and switch tile addressing. This preserves the ordinary card faces while the preview borrows space from the cursor and control strip. On colour hardware, clear the attribute at the same time as the tile number.
 
 The preview is measured in visible refreshes. At 59.73 Hz, two seconds round to 119 frames and three to 179. Record the low byte of `sys_time` when `flip_map(1)` makes the cards visible. Subtract that byte modulo 256 to tell when to close. Both durations fit, even when the counter starts near 255. The timer interrupt can delay a return from `vsync()` past the end of VBlank. Both directions therefore check the current line and defer the switch if the LCD has already started drawing.
+
+### Why the size belongs to the identity
+
+In the DOS archives, directory 2 is the 8-card board, directory 1 is the 15-card board and directory 0 is the 24-card board. Each has a picture file (TILE_C or TILE_O) and a written companion (TILE_N or TILE_W). Subtract one from the resource number to skip the directory header. The characters share one ordered list. Objects change completely between sizes.
+
+Look up object 4 in [words.tsv](../native/words.tsv). The player should see **Peonza / Top**, **Barco / Boat** or **Escalera / Ladder** depending on the board. Using the first eight entries of the largest list would award points for matching a drawing of a top to the word LADDER. A test of the game rules alone would pass because both IDs are 4.
+
+[decks.py](../tools/decks.py) derives the paper letters and the C strings from that single table. `description()` indexes a block of 70 captions per language. The first 24 are characters, followed by 8, 14 and 24 objects. Each picture in the small panel comes from the same size as the current board. The two smaller deals need 44 miniatures, each containing nine patterns and nine attributes. At 153 bytes each they cost 6,732 bytes in bank 14. The largest deal reuses the faces in bank 3.
+
+### What can the player know?
+
+- Before the first selection, both boxes contain question marks. Their pixels are independent of the hidden identities. Arrows mark the active seat in a shared game.
+- At tick 40 the face is visible. `example()` receives only that open slot. A written card gets its picture or, in reading practice, the same neutral ABC symbol for every word. If the first choice is a bomb, clear both rows of seat markers before showing the result.
+- During the one B preview the game may draw every available face. The picture aid maps NAME to PORTRAIT and TEXT_CARD to OBJECT for that temporary display. It never writes to the deal. Try pausing with one word open, then resuming, previewing and checking the same word again.
+- A wild match has a separate reveal. Keep the third picture hidden until `PARTNER`, just as the rules keep its physical slot covered.
+
+A useful regression test is to ignore the words and compare the two 24 × 24 squares at LCD coordinates (0, 104) and (136, 104). For ordinary cards with the aid on, equal pixels must agree with the match decision. Only use this test for ordinary cards. The lucky card and the bomb have different rules.
+
+### Fitting the pictures
+
+The settings screen keeps the glove and two arrows in sprite memory. The two localizations share the same menu layout. The static background occupies tiles 0–137. Tiles 138–155 hold the player label, 156–171 the optional reading switch and 172–255 seven patches of twelve tiles each. A direction changes only the affected rows. Labels and graphics are composed at build time in [pictures.py](../tools/pictures.py). [symbols.py](../tools/symbols.py) contains the small silhouettes in editable pixel rows.
+
+The normal board reserves background patterns 0–95 for the card back and up to three faces. Two examples occupy 96–113. The command strip and player markers use 114–214. The Spanish Á moves to tile 215 so its old slot can hold the pawn. The English name KIT CLOUDKICKER has fifteen letters including its space. A linked IT in the caption occupies one tile, keeping the whole name between the two illustrations. Neither trick changes the spelling on the paper card.
+
+Bank 10 starts with a 3 KiB reservation for the four public rule actions. A call saves the current bank, enters the rules and restores the bank on return. Keeping the shuffle loop, its tables and the computer's memory together avoids a bank switch per card. The audio interrupt can borrow the same window and restores the foreground bank even during a shuffle. The packer checks the reserved boundaries before inserting the graphics.
+
 
 ## Two clocks and two music readers
 
@@ -71,6 +100,6 @@ To check a change, leave the title untouched, skip it on a second run, then fini
 
 ## Try a small change
 
-To start with the object deck, change `options.association = CHARACTERS` in [`main()`](../src/main.c) to `options.association = OBJECTS`. Run `make`. The first settings row should now say **Objeto / Objeto** or **Two objects**. The first board should still have eight cards. Change to Character / Name and confirm the mixed game still works. Revert that one line when done. If a script edits and rebuilds in the same second, older Make versions can miss the change. Use `make clean && make` for a fresh build.
+To start with the object deck, change `options.association = CHARACTERS` in [`main()`](../src/main.c) to `options.association = OBJECTS`. Run `make`. The first row should now show a pair of triangles. The first board should still have eight cards. Change to Character / Name and confirm the mixed game still works. Revert that one line when done. If a script edits and rebuilds in the same second, older Make versions can miss the change. Use `make clean && make` for a fresh build.
 
 For a change to the rules, check a normal match, a miss, a bomb on either choice and a wild match. For display work, try all three board sizes in both languages on DMG (original Game Boy) and CGB (Game Boy Color). Open a card, preview, pause and resume. The first face, the score and the remaining preview allowance should agree. For sound work, switch PCM → Game Boy → Off, then deal. Check that the clock and card flips continue in silence.

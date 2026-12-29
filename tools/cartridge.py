@@ -8,6 +8,9 @@ import hashlib
 import sys
 from pathlib import Path
 
+import decks
+import pictures
+
 BANK = 16384
 PACKET = 23
 GROUP = (BANK // PACKET) * PACKET
@@ -21,29 +24,50 @@ def read(name, size):
     return data
 
 
-def pad(data):
-    if len(data) > BANK:
-        raise ValueError(f"Bank overflow by {len(data) - BANK} bytes")
-    return data.ljust(BANK, b"\xff")
+def pad(data, size=BANK):
+    """Fail at the first overwritten slot, even if the whole bank fits."""
+    if len(data) > size:
+        raise ValueError(f"Slot of {size} bytes overflows by {len(data) - size} bytes")
+    return data.ljust(size, b"\xff")
 
 
-def pictures():
+def graphics_banks(rules):
     """Lengths include each tile's attribute where the renderer expects one."""
     yield read("cards-8", 14280)  # 1
     yield read("cards-15", 12036)  # 2
     yield read("cards-24", 15147)  # 3
     yield read("portraits", 8902)  # 4. Closing tableau, menu face and fonts.
-    yield read("words-es", BANK)  # 5
-    yield read("words-es-tail", 14272)  # 6. Includes inverted type and glove.
+    es, en = decks.words(0), decks.words(1)
+    if len(es) != 19584 or len(en) != 19584:
+        raise ValueError("Unexpected word deck length")
+    yield es[:BANK]  # 5
+    yield es[BANK:] + read("finale-glove", 11072)  # 6. Ending changes and glove.
     yield read("songs", 1920) + read("celebration", 11599)  # 7
-    yield read("words-en", BANK)  # 8
-    yield read("words-en-tail", 3200)  # 9
-    yield read("balloons-en", 6720)  # 10. Spanish balloons share bank 7.
-    yield read("covers", 2 * 0x1300)
-    yield read("guide-es", 3 * 0x1300)
-    yield read("guide-en", 3 * 0x1300)
-    yield read("specials-hud", 2 * 0x9C0)
-    yield read("opening", 14848)  # 15. Also holds the in-game button strips.
+    yield en[:BANK]  # 8
+    # Bank 9. Native values are 48 x 16 pixels (12 tiles). Matching
+    # one value never invalidates the other six or the glove sprites.
+    values = b"".join(pictures.value(i) for i in range(48))
+    yield pad(en[BANK:] + values, 0x3300) + pictures.reading_switch() + pictures.opponent_labels()
+    # Bank 10. Rules, three English dialogue panels and two settings pages.
+    pages = [pad(pictures.menu(en), 0xE00) for en in range(2)]
+    yield rules + read("balloons-en", 3840) + b"".join(pages)
+    yield pictures.cover(0) + pictures.cover(1)  # 11
+    for en in range(2):  # 12, 13
+        yield b"".join(pictures.guide(en, leaf) for leaf in range(3))
+    # Bank 14. The special cards and the 40-tile alphabets keep their
+    # previous addresses. Use the remaining space for the common HUD.
+    special = bytearray(read("specials-hud", 2 * 0x9C0))
+    for en in range(2):
+        at = en * 0x9C0 + 0x600
+        special[at : at + 640] = pictures.board_font(en)
+    yield (
+        pad(special, 0x1400)
+        + pad(pictures.command_atlas(), 0x880)  # $5400
+        + pad(pictures.badges(), 0x380)  # $5c80
+        + pad(pictures.placeholders(), 0x200)  # $6000
+        + decks.miniatures()  # $6200
+    )
+    yield read("opening", 2 * 0x1300)  # 15, the two opening screens
 
 
 def music(name, blocks):
@@ -61,10 +85,14 @@ def music(name, blocks):
 
 
 def build(program):
-    if len(program) != 2 * BANK or set(program[BANK:]) - {0, 255}:
-        raise ValueError("The fixed program has spilled into the card banks")
+    start = 10 * BANK
+    end = start + 0xC00
+    if len(program) != 16 * BANK or set(program[BANK:start] + program[end:]) - {0, 255}:
+        raise ValueError("Program overlaps the native card or menu data")
+    if not set(program[start:end]) - {0, 255}:
+        raise ValueError("Expected the DOS rules at the start of bank 10")
     rom = bytearray(program[:BANK])
-    for bank in pictures():
+    for bank in graphics_banks(program[start:end]):
         rom.extend(pad(bank))
     for name, first, blocks in [("pcm-ending", 16, 15232), ("pcm-title", 38, 14997)]:
         if len(rom) != first * BANK:

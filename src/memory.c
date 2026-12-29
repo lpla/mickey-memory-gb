@@ -2,6 +2,12 @@
    References E: are offsets within the loaded EXE. D: denotes its data segment.
    Replacing a blitter should not change who plays, which cards disappear or
    whether a player earns another turn. The display owns the delays. */
+/* Only the rule engine needs a full call in the switchable window.
+ * Keep the shuffle, the card tables and the AI together, so no loop
+ * over a deck switches banks. Native test builds ignore placement. */
+#ifdef __SDCC
+#pragma bank 10
+#endif
 #include "memory.h"
 #include <string.h>
 #include "random.h"
@@ -27,7 +33,7 @@ static void reset_choices(void) {
     table.event = IGNORE;
 }
 
-void deal(uint16_t seed) {
+void deal(uint16_t seed) GAME_ACTION {
     uint8_t i, j, k, used[24] = {0}, lucky, bombs;
     uint8_t variant = options.players ? options.special : 0;
     /* The button timing supplies entropy on the handheld. Retain the
@@ -98,7 +104,7 @@ static void notice(uint8_t i) {
 /* Only expose cards here. The reading scene needs to see every affected
  * slot, including the hidden partner of a wild match. resolve() in main.c
  * takes a copy of those indices before settle() clears the choices. */
-uint8_t choose(uint8_t i) {
+uint8_t choose(uint8_t i) GAME_ACTION {
     Card *a, *b;
     uint8_t j;
     if (!available(i) || table.over || table.event > FIRST)
@@ -135,7 +141,7 @@ uint8_t choose(uint8_t i) {
 
 /* Commit a displayed event. On timeout there may be no first card at
  * all. Only an explosion guarantees a valid first slot in the else-if. */
-void settle(void) {
+void settle(void) GAME_ACTION {
     uint8_t i;
     uint8_t won = table.event == PAIR || table.event == WILD || table.event == DOUBLE_LUCK;
     if (table.event <= FIRST)
@@ -182,7 +188,7 @@ static uint8_t explore(const uint8_t *known, uint8_t avoid) {
 /* E:393E prepares BOTH choices at once. The player sees them one at a
  * time. It is important to decide the order before a potential first
  * bomb, even though in that case we never use the second choice. */
-uint8_t computer(void) {
+uint8_t computer(void) GAME_ACTION {
     uint8_t i, k, first = EMPTY, second = EMPTY;
     uint8_t known[24] = {0}, partner[24];
     uint8_t rank = options.players - GOOFY;

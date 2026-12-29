@@ -1,5 +1,5 @@
 /* The largest reveal needs 6*4*9=216 distinct background tiles. The
-   40 remaining tiles contain the board alphabet. No raster interrupt,
+   40 remaining tiles hold the shared digits and preview text. No raster interrupt,
    double-speed mode, scrolling or extra CGB VRAM bank is necessary. */
 static const uint8_t card_width[] = {4, 3, 3}, card_height[] = {6, 4, 3};
 static const uint8_t margin[] = {0, 0, 1}, stride[] = {5, 4, 3};
@@ -34,7 +34,7 @@ static const uint8_t corner[] = {255, 255, 255, 128, 192, 128, 192, 128,
                                  192, 128, 192, 128, 192, 128, 192, 128};
 static const uint16_t marker[] = {RGB(31, 31, 31), RGB(31, 29, 4), RGB(31, 9, 2), RGB(1, 1, 1)};
 static void hide(void) {
-    for (uint8_t i = 0; i < 4; i++)
+    for (uint8_t i = 0; i < 32; i++)
         hide_sprite(i);
 }
 
@@ -46,7 +46,7 @@ static uint8_t glyph(char ch) {
             return 216 + 15;
         /* Accent slots of the compact 40-glyph board alphabet. */
         if (ch == ']')
-            return 216 + 17;
+            return 215; /* Á, moved out of the pawn slot. */
         if (ch == '#')
             return 216 + 23;
         if (ch == '^')
@@ -70,21 +70,13 @@ static uint8_t glyph(char ch) {
     return alphabet[i] && i < 256u - font_start ? font_start + i : font_start;
 }
 
-/* Options are composed in a 20-byte row, not erased and then
- * repainted on the active LCD. Gameplay still updates small spans. */
-static uint8_t row_buffer[20], *option_line;
-static void publish(uint8_t x, uint8_t y, uint8_t n, const uint8_t *ids) {
-    if (option_line)
-        memcpy(option_line + x, ids, n);
-    else
-        set_win_tiles(x, y, n, 1, ids);
-}
+static uint8_t row_buffer[20];
 
 static void put(uint8_t x, uint8_t y, uint8_t width, const char *s) {
     uint8_t buf[20], i;
     for (i = 0; i < width; i++)
         buf[i] = *s ? glyph(*s++) : font_start;
-    publish(x, y, width, buf);
+    set_win_tiles(x, y, width, 1, buf);
 }
 
 static void centered(uint8_t y, const char *s) {
@@ -103,10 +95,12 @@ static void number(uint8_t x, uint8_t y, uint8_t n, uint8_t width) {
         buf[--i] = !d && !english && font_start == 216 ? 216 + 15 : font_start + 27 + d;
         n /= 10;
     }
-    publish(x, y, width, buf);
+    set_win_tiles(x, y, width, 1, buf);
 }
 
-static uint8_t timed(void) { return options.players && turn_times[options.clock]; }
+static uint8_t timed(void) {
+    return options.players && turn_times[options.clock];
+}
 
 static void clock_text(uint8_t x, uint8_t y, uint16_t value) {
     number(x, y, value / 60, 2);
@@ -194,7 +188,9 @@ static uint8_t card_x(uint8_t i) {
     return margin[options.size] + stride[options.size] * (i % table.columns);
 }
 
-static uint8_t card_y(uint8_t i) { return card_height[options.size] * (i / table.columns); }
+static uint8_t card_y(uint8_t i) {
+    return card_height[options.size] * (i / table.columns);
+}
 
 static void focus(void) {
     uint8_t i, x = 8 + card_x(cursor) * 8, y = 16 + card_y(cursor) * 8;
@@ -238,6 +234,14 @@ static void card(uint8_t i, uint8_t peek) {
         bank = 14;
         offset = L(0, 0x9c0u) + special_start[s] + (c->kind - 1) * w * h * 17;
     } else if (!hidden && (c->deck == NAME || c->deck == TEXT_CARD)) {
+        /* Use the picture side for the one permitted preview. Flips still
+         * show the real word. Strict reading preserves both word faces. */
+        if (peek && !strict_words) {
+            uint8_t face = c->id + (c->deck == TEXT_CARD ? 2 * table.pool : 0);
+            SWITCH_ROM(bank);
+            paint(x, y, w, h, tile, (const uint8_t *)(0x4000u + (uint16_t)face * w * h * 17));
+            return;
+        }
         /* Redrawn words preserve every letter. The original 40x41 bitmap
            letters would otherwise be less than two pixels high. */
         id = c->id + (c->deck == TEXT_CARD ? table.pool : 0);
@@ -267,47 +271,81 @@ static const char *description(uint8_t i) {
         return L("BOMBA", "BOMB");
     if (c->kind == LUCK)
         return L("SUERTE", "LUCK");
-    return labels[L(0, 48) + c->id + (c->deck >= OBJECT ? 24 : 0)];
+    /* Names share IDs across all three sizes. Objects do not. In
+     * TILE_O and TILE_W object 4 can mean top, boat or ladder. */
+    static const uint8_t nouns[] = {24, 24 + 8, 24 + 8 + 14};
+    return labels[L(0, 70) + c->id + (c->deck >= OBJECT ? nouns[options.size] : 0)];
 }
 
-/* Stage one centred line, including both margins. A shorter name can
- * never leave the tail of the previous turn on screen. */
+/* A normal turn reserves tiles 96..113 for two 24x24 reminders.
+ * These are the same pictures as the large deck. Never consult a
+ * concealed identity: the empty slot shows an outline, even after a miss.
+ * A strict reading game leaves the word as the only clue. */
+static void example(uint8_t right, uint8_t slot) {
+    const Card *c = slot == EMPTY ? NULL : &table.cards[slot];
+    const uint8_t *picture;
+    if (!c || (strict_words && !c->kind && (c->deck == NAME || c->deck == TEXT_CARD))) {
+        SWITCH_ROM(14);
+        picture = (const uint8_t *)(c ? 0x6099u : 0x6000u);
+    } else if (c->kind) {
+        SWITCH_ROM(14);
+        picture = (const uint8_t *)(L(0x4000u, 0x49c0u) + 1224 + (c->kind - 1) * 153u);
+    } else if (options.size == 2) {
+        uint8_t id = c->id + (c->deck >= OBJECT ? 48 : 0);
+        SWITCH_ROM(3);
+        picture = (const uint8_t *)(0x4000u + id * 153u);
+    } else {
+        /* Miniatures in bank 14 are in deck order, first the two
+         * sets of eight, then the two sets of fourteen. */
+        uint8_t id = c->id + (options.size ? 16 : 0) + (c->deck >= OBJECT ? table.pool : 0);
+        SWITCH_ROM(14);
+        picture = (const uint8_t *)(0x6200u + id * 153u);
+    }
+    paint(right ? 17 : 0, 13, 3, 3, right ? 105 : 96, picture);
+}
+
+/* The widest label is KIT CLOUDKICKER. The English font has one
+ * otherwise unused tile for the linked IT, keeping both images clear. */
 static void caption(uint8_t row, const char *label) {
     uint8_t n = strlen(label);
-    memset(row_buffer, font_start, sizeof row_buffer);
+    memset(row_buffer, font_start, 14);
     for (uint8_t i = 0; i < n; ++i)
-        row_buffer[((20 - n) >> 1) + i] = glyph(label[i]);
-    set_win_tiles(0, row, 20, 1, row_buffer);
+        row_buffer[((14 - n) >> 1) + i] = glyph(label[i]);
+    set_win_tiles(3, row, 14, 1, row_buffer);
 }
-#define STRIPS ((const uint8_t *)L(0x6600u, 0x7000u))
+
+/* Byte 0 is the pattern count. Eight command maps and eight seat maps follow the
+ * 102-tile reservation. See command_atlas() in tools/pictures.py. */
+#define STRIPS ((const uint8_t *)0x5400u)
 static void scoreboard(void) {
     uint8_t turn = table.player, cpu = turn && options.players >= GOOFY;
-    /* The pennant marks the player, independently of colour and sound. */
-    put(0, 13, 20, options.players ? L(" J1     J2", " P1     P2")
-                                   : L(" PUNTOS", " SCORE"));
+    /* Q is the tiny pawn in the board font. The pennant points to
+     * the player in control. Neither signal depends on colour. */
+    put(0, 12, 20, options.players ? " Q1     Q2" : L(" PUNTOS", " SCORE"));
     if (options.players) {
-        put(turn ? 7 : 0, 13, 1, "\1");
-        number(11, 13, table.points[1], 3);
+        put(turn ? 7 : 0, 12, 1, "\1");
+        number(11, 12, table.points[1], 3);
     }
-    number(options.players ? 4 : 8, 13, table.points[0], 3);
+    number(options.players ? 4 : 8, 12, table.points[0], 3);
     if (!options.players || timed()) {
-        if (!options.players)
-            put(14, 13, 1, "\2");
-        clock_text(15, 13, options.players ? seconds : solo_seconds);
+        put(14, 12, 1, "\2");
+        clock_text(15, 12, options.players ? seconds : solo_seconds);
     }
     if (scene == PEEK) {
-        caption(15, L("MIRA LAS CARTAS", "REMEMBER THE CARDS"));
+        centered(15, L("MIRA LAS CARTAS", "REMEMBER THE CARDS"));
         return;
     }
-    caption(14, table.first != EMPTY ? description(table.first)
-                : cpu ? rivals[options.players] : "");
+    example(0, table.first);
+    example(1, table.second);
+    caption(13, table.first != EMPTY ? description(table.first) : "");
     caption(15, table.second != EMPTY ? description(table.second) : "");
-    /* In READ, A or Start advances. In PLAY, only human players with
-     * an unused peek see B. The last five strips follow enum Event. */
-    uint8_t index = scene == READ ? table.event + 1
-                    : cpu ? 2 : table.peek[turn] ? 0 : 1;
-    SWITCH_ROM(15);
-    set_bkg_tiles(0, 16, 20, 2, STRIPS + 0x800 + index * 40u);
+    uint8_t index = scene == READ ? table.event + 1 : cpu ? 2 : table.peek[turn] ? 0 : 1;
+    SWITCH_ROM(14);
+    if (options.players && table.first == EMPTY) {
+        uint8_t pair = 2 * (options.players - 1) + turn;
+        set_bkg_tiles(5, 13, 10, 2, STRIPS + 1 + 102 * 16 + 8 * 40 + pair * 20u);
+    }
+    set_bkg_tiles(0, 16, 20, 2, STRIPS + 1 + 102 * 16 + index * 40u);
 }
 
 /* Count actual refreshes while the hidden faces are on the LCD.
@@ -332,14 +370,14 @@ static uint8_t flip_map(uint8_t reveal) __critical {
 
 /* Normal play uses signed tile numbers: backs and open cards are
  * at $9000..95ff. A reveal can reuse $8000..8d7f for all 216 faces.
- * Only the pointer objects and the command strip overlap that range.
+ * Only the pointer objects and part of the command atlas overlap that range.
  * The score font at $8d80..8fff is common to both addressing modes.
  * No face, including a previously opened first card, has to be restored. */
 static void draw_board(uint8_t peek) {
     if (peek) {
         hide();
         vsync();
-        fill_bkg_rect(0, 16, 20, 2, font_start);
+        fill_bkg_rect(0, 13, 20, 5, font_start);
         LCDC_REG |= LCDCF_WIN9C00;
         fill_win_rect(0, 0, 20, 18, font_start);
         colorize(0, 0, 20, 12, 0);
@@ -349,8 +387,8 @@ static void draw_board(uint8_t peek) {
         card(i, peek);
     colorize(0, 12, 20, 6, 2);
     if (!peek) {
-        SWITCH_ROM(15);
-        set_bkg_data(96, *STRIPS, STRIPS + 1);
+        SWITCH_ROM(14);
+        set_bkg_data(114, *STRIPS, STRIPS + 1);
         colorize(0, 16, 20, 2, 4);
     }
     scoreboard();
@@ -371,8 +409,8 @@ static void close_peek(void) {
     /* The normal card map survived the reveal. Only restore the cursor
      * and the part of the command atlas that overlaps the other page. */
     set_sprite_data(0, 1, corner);
-    SWITCH_ROM(15);
-    set_bkg_data(128, *STRIPS - 32, STRIPS + 1 + 32 * 16);
+    SWITCH_ROM(14);
+    set_bkg_data(128, *STRIPS - 14, STRIPS + 1 + 14 * 16);
     scoreboard();
     focus();
 }

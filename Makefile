@@ -6,7 +6,7 @@ LCC = $(if $(LCC_PATH),$(LCC_PATH),$(error Set GBDK_HOME or add bin/lcc to PATH)
 PYTHON ?= python3
 ROM := build/Mickey.gb
 OBJECTS := build/main.o build/memory.o
-CFLAGS_GB := -msm83:gb -Inative
+CFLAGS_GB := -msm83:gb -Inative -Ibuild
 
 .PHONY: all clean
 all: $(ROM)
@@ -18,16 +18,19 @@ build/%.o: src/%.c Makefile src/memory.h | build
 	"$(LCC)" $(CFLAGS_GB) -c -o $@ $<
 
 # The implementation headers share state with main.c within fixed ROM.
-build/main.o: src/audio.h src/native.h src/screen.h native/media.h
+build/labels.h: tools/decks.py tools/pixels.py native/words.tsv native/portraits.bin | build
+	$(PYTHON) -B tools/decks.py
+
+build/main.o: build/labels.h src/audio.h src/native.h src/screen.h native/media.h
 build/memory.o: src/random.h
 
-# Link only the code first. The second bank must be empty so the packer
-# can replace it with the first deck. Type 19h is MBC5 without save RAM.
+# Bank 10 starts with a 3 KiB slot for the rules. The packer checks
+# both ends of this reservation. Type 19h is MBC5 without save RAM.
 build/program.gb: $(OBJECTS)
-	"$(LCC)" $(CFLAGS_GB) -Wm-yt0x19 -Wm-ynMICKEYES -Wl-m -Wl-j -Wm-yo2 -Wm-yc -o $@ $^
+	"$(LCC)" $(CFLAGS_GB) -Wm-yt0x19 -Wm-ynMICKEYES -Wl-m -Wl-j -Wm-yo16 -Wm-yc -o $@ $^
 
-$(ROM): build/program.gb tools/cartridge.py $(wildcard native/*.bin)
-	$(PYTHON) tools/cartridge.py "$<" "$@"
+$(ROM): build/program.gb $(wildcard tools/*.py) $(wildcard native/*.bin)
+	$(PYTHON) -B tools/cartridge.py "$<" "$@"
 
 clean:
 	rm -rf build

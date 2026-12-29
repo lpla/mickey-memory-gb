@@ -7,6 +7,7 @@
 #include <string.h>
 #include "memory.h"
 #include "media.h"
+#include "labels.h"
 /* Shared with TIMA only between a slow screen change and the next frame. */
 static volatile uint8_t watch_mask, last_buttons, transfer_press;
 #include "audio.h"
@@ -28,26 +29,24 @@ enum Scene {
 uint8_t scene, cursor, color, menu_row;
 static uint16_t seconds, last_solo_tick;
 uint16_t solo_seconds;
-static uint8_t flip_stage, keys, pressed, feedback_due, logo_index, computer_slot, repeat_frames, direction;
+static uint8_t flip_stage, keys, pressed, feedback_due, logo_index, computer_slot, repeat_frames,
+    direction;
 /* All three timestamps are in 1/120 s units. The cursor repeat delay
  * and the card preview count refreshes. Pause moves both active deadlines. */
 static uint16_t scene_start, turn_tick, cpu_start;
 
-/* ES is the DOS default. Keep the hardware button codes distinct
- * from the letters in words (two special 8x8 patterns per font). */
+/* Localized captions are independent of pictorial assistance.
+ * Switching language never changes which pictures form a match. */
 uint8_t english, leaf;
+/* The first game is accessible without a trip to settings. Readers can
+ * hide the picture hints without affecting any rule, score or timer. */
+uint8_t strict_words;
 #define L(es, en) (english ? (en) : (es))
-#define KEY_A "\1"
-#define KEY_B "\2"
 static const char *const mode_labels[2][5] = {
     {"PALABRA / PALABRA", "OBJETO / OBJETO", "DOS PERSONAJES", "OBJETO / PALABRA",
      "PERSONAJE / NOMBRE"},
     {"TWO WORDS", "TWO OBJECTS", "TWO CHARACTERS", "OBJECT / WORD", "CHARACTER / NAME"}};
-static const char *const rival_labels[2][5] = {
-    {"SOLO", "DOS JUGADORES", "GOOFY", "DAISY", "MICKEY"},
-    {"SOLO", "TWO PLAYERS", "GOOFY", "DAISY", "MICKEY"}};
 #define modes (mode_labels[english])
-#define rivals (rival_labels[english])
 #include "screen.h"
 
 /* Bank 4 holds the cover reference, finale, type and menu artwork. */
@@ -55,101 +54,80 @@ static const char *const rival_labels[2][5] = {
 static void balloon(void) {
     SWITCH_ROM(4);
     paint(0, 0, 20, 4, 0, BANNER);
-    set_bkg_data(80, 1, BANNER + 80u * 17u);
-    if (scene != SETTINGS) {
-        uint8_t page = scene == CREDITS ? 1 : scene == TIMEOUT ? 2 : 0;
-        SWITCH_ROM(english ? 10 : 7);
-        set_bkg_data(0, 80, (const uint8_t *)(L(BUBBLES, 0x4000u) + 1280u * page));
-    }
+    uint8_t page = scene == CREDITS ? 1 : scene == TIMEOUT ? 2 : 0;
+    SWITCH_ROM(english ? 10 : 7);
+    set_bkg_data(0, 80, (const uint8_t *)(L(BUBBLES, 0x4c00u) + 1280u * page));
 }
 
-/* Tiles 0..79 contain the gesturing pose and balloon, 80 the bevel.
- * Two 20-tile inscriptions alternate. Update the invisible copy first,
- * then publish it with one name-table transfer. Keep the LCD on for
- * every D-pad press, including changes to the number of players. */
-enum { MESSAGE_A = 81, MESSAGE_B = 101, INVERSE = 142, HAND = 2 };
-static uint8_t message, last_help;
-static void advice(void) {
-    uint8_t index = menu_row;
-    if (!options.players) {
-        if (menu_row == 3)
-            index = 7;
-        if (menu_row == 5)
-            index = 8;
+/* One row = one native-size example. Leave all seven examples resident.
+ * Moving the glove changes OAM only, so a held direction cannot leave
+ * ghost letters from the previous row. See tools/pictures.py for the
+ * two static pages and their replaceable windows. */
+enum { HAND = 2, VALUE_TILE = 172 };
+#define SETTINGS_PAGE ((const uint8_t *)L(0x5b00u, 0x6900u))
+static uint8_t has_words(void) {
+    return options.association == WORDS || options.association >= OBJECT_WORD;
+}
+
+/* Index into the 48 illustrations in bank 9. Rows 3 and 5 reflect the
+ * effective rules: solo cannot change them, and 15 needs a wild card. */
+static uint8_t option_picture(uint8_t row) {
+    switch (row) {
+    case 0:
+        return options.association;
+    case 1:
+        return 5 + options.size;
+    case 2:
+        return 8 + options.players;
+    case 3:
+        return (options.size == 1 ? 19 : 13) + (options.players ? options.special : 0);
+    case 4:
+        return 25 + options.reading;
+    case 5:
+        return options.players ? 28 + options.clock : 44;
+    default:
+        return 45 + sound_mode;
     }
-    if (index == last_help)
-        return;
-    last_help = index;
-    uint8_t map[20];
-    message = message == MESSAGE_A ? MESSAGE_B : MESSAGE_A;
-    for (uint8_t i = 0; i < 20; i++)
-        map[i] = message + i;
-    SWITCH_ROM(english ? 10 : 7);
-    set_bkg_data(message, 20, (const uint8_t *)(L(BUBBLES, 0x4000u) + 3840u + 320u * index));
-    set_bkg_tiles(9, 1, 10, 2, map);
 }
 
 static void option_row(uint8_t row) {
-    uint8_t y = 4 + 2 * row, active = row == menu_row;
-    /* The menu has the same 56 glyphs in both sets. A single text
-       writer can therefore also clear the old highlight on the DMG. */
-    option_line = row_buffer;
-    if (!color && active)
-        font_start = INVERSE;
-    colorize(0, y, 20, 1, active ? 4 : 0);
-    put(0, y, 20, "");
-    switch (row) {
-    case 0:
-        put(2, y, 18, modes[options.association]);
-        break;
-    case 1:
-        put(2, y, 9, L("CARTAS", "CARDS"));
-        number(15, y, options.size == 0 ? 8 : options.size == 1 ? 15 : 24, 2);
-        break;
-    case 2:
-        put(2, y, 18, rivals[options.players]);
-        break;
-    case 3: {
-        uint8_t special_set = options.players ? options.special : 0;
-        put(2, y, 7, L("SUERTE", "LUCK"));
-        number(9, y, special[special_set][0] + (options.size == 1), 1);
-        put(11, y, 6, L("BOMBA", "BOMBS"));
-        number(18, y, special[special_set][1], 1);
-        break;
+    uint16_t offset = (uint16_t)option_picture(row) * 192;
+    SWITCH_ROM(9);
+    set_bkg_data(VALUE_TILE + 12 * row, 12, (const uint8_t *)(0x4c80u + offset));
+    if (row == 2) {
+        uint8_t name = options.players < GOOFY ? english : options.players;
+        set_bkg_data(138, 18, (const uint8_t *)(0x7510u + 288u * name));
     }
-    case 4:
-        put(2, y, 10, L("LECTURA", "READ TIME"));
-        number(15, y, 3 - options.reading, 1);
-        put(17, y, 1, "S");
-        break;
-    case 5:
-        put(2, y, 10, L("RELOJ", "TIMER"));
-        if (timed())
-            clock_text(13, y, turn_times[options.clock]);
-        else
-            put(11, y, 9, options.players ? L("LIBRE", "NO LIMIT") : L("CRONO", "ELAPSED"));
-        break;
-    case 6: {
-        put(2, y, 6, L("SONIDO", "SOUND"));
-        const char *label = sound_mode == PCM ? "PCM"
-                            : sound_mode == GAME_BOY ? "GAME BOY" : L("NO", "OFF");
-        uint8_t width = strlen(label);
-        put(19 - width, y, width, label);
-        break;
+    if (row)
+        return;
+
+    /* Only offer the reading switch on decks with text. The original
+     * label is still in the name table saved on the settings page. */
+    if (has_words()) {
+        set_bkg_data(156, 16, (const uint8_t *)(strict_words ? 0x7400u : 0x7300u));
+        set_bkg_tiles(2, 4, 8, 2, (const uint8_t *)0x7500);
+    } else {
+        SWITCH_ROM(10);
+        set_bkg_tiles(2, 4, 8, 1, SETTINGS_PAGE + 82);
+        set_bkg_tiles(2, 5, 8, 1, SETTINGS_PAGE + 102);
     }
-    }
-    option_line = NULL;
-    set_bkg_tiles(0, y, 20, 1, row_buffer);
-    font_start = 200;
 }
 
 static void menu_marker(void) {
+    uint8_t y = 48 + menu_row * 16;
     for (uint8_t i = 0; i < 4; i++) {
         set_sprite_tile(i, HAND + i);
         set_sprite_prop(i, 1);
-        move_sprite(i, 8 + 8 * (i & 1), 44 + menu_row * 16 + 4 * (i & 2));
+        move_sprite(i, 8 + 8 * (i & 1), y + 4 * (i & 2));
     }
-    advice();
+    /* A closed lock replaces both arrows for the two fixed solo rows. */
+    uint8_t fixed = !options.players && (menu_row == 3 || menu_row == 5);
+    OBP1_REG = 0; /* Arrows must remain light on the dark DMG gutter. */
+    for (uint8_t i = 4; i <= 5; i++) {
+        set_sprite_tile(i, fixed ? 6 : 1);
+        set_sprite_prop(i, S_PALETTE | (!fixed && i == 4 ? S_FLIPX : 0));
+        move_sprite(i, i == 4 ? 96 : 156, y + 4);
+    }
 }
 
 /* A complete tap can fit inside a redraw or the DOS shuffle. Give TIMA
@@ -171,34 +149,30 @@ static void watch_buttons(uint8_t allowed) {
 static void settings(void) {
     static const palette_color_t glove[] = {RGB(31, 31, 31), RGB(1, 1, 2), RGB(20, 21, 21),
                                             RGB(31, 31, 31)};
+    static const uint8_t arrows[] = {0,    0, 0x40, 0, 0x60, 0, 0x70, 0, 0x78, 0, 0x70, 0,
+                                     0x60, 0, 0x40, 0, 0x38, 0, 0x44, 0, 0x44, 0, 0xfe, 0,
+                                     0xee, 0, 0xee, 0, 0xfe, 0, 0,    0};
     quiet();
     if (scene == COVER || scene == GUIDE)
         watch_buttons(J_A | J_START | J_B);
     scene = SETTINGS;
     setup_screen(0);
-    balloon();
-    SWITCH_ROM(6);
-    if (color)
+    SWITCH_ROM(10);
+    set_bkg_data(0, 138, SETTINGS_PAGE + 720);
+    set_bkg_tiles(0, 0, 20, 18, SETTINGS_PAGE);
+    if (color) {
+        VBK_REG = 1;
+        set_bkg_tiles(0, 0, 20, 18, SETTINGS_PAGE + 360);
+        VBK_REG = 0;
         set_sprite_palette(1, 1, glove);
-    else
-        set_bkg_data(INVERSE, sizeof(alphabet) - 1, (const uint8_t *)0x7400);
-    set_sprite_data(HAND, 4, (const uint8_t *)(0x7400u + (sizeof(alphabet) - 1u) * 16u));
-    for (uint8_t i = 5; i < 16; i += 2) {
-        fill_bkg_rect(0, i, 20, 1, 80);
-        colorize(0, i, 20, 1, 5);
     }
+    /* A preview borrows sprite VRAM. Reload the markers on every visit. */
+    SWITCH_ROM(6);
+    set_sprite_data(HAND, 4, (const uint8_t *)(0x7400u + (sizeof(alphabet) - 1u) * 16u));
+    set_sprite_data(1, 1, arrows);
+    set_sprite_data(6, 1, arrows + 16);
     for (uint8_t i = 0; i < 7; i++)
         option_row(i);
-    /* Patterns 121..140 fit between the double-buffered balloon and
-       tile 142. Each key has its own label, including the way back. */
-    uint8_t legend[20];
-    for (uint8_t i = 0; i < 20; i++)
-        legend[i] = 121 + i;
-    SWITCH_ROM(14);
-    set_bkg_data(121, 20, (const uint8_t *)L(0x4880u, 0x5240u));
-    set_bkg_tiles(0, 17, 20, 1, legend);
-    colorize(0, 17, 20, 1, 6);
-    last_help = 255;
     menu_marker();
     present();
 }
@@ -242,20 +216,69 @@ static void lesson(uint8_t n) {
     paper(12 + english, n);
 }
 
+/* A photograph can use 192 patterns and the alphabet takes another 56.
+ * Keep its icons in the separate OBJ region. Each 16x16 badge takes four
+ * objects and two per scanline. At most four badges share a line here.
+ * Sprite tile zero is always the board cursor, including after a pause. */
+enum Badge {
+    A_CAP,
+    B_CAP,
+    CUP,
+    WATCH,
+    PERSON,
+    BREAK,
+    SAND,
+    CONTINUE,
+    RETURN,
+    REPLAY,
+    LIST,
+    GOOFY_FACE,
+    DAISY_FACE,
+    MICKEY_FACE
+};
+static uint8_t object;
+static void load_badges(void) {
+    static const palette_color_t colors[] = {RGB(0, 0, 0), RGB(31, 31, 30), RGB(31, 25, 4),
+                                             RGB(1, 2, 4)};
+    SWITCH_ROM(14);
+    set_sprite_data(1, 56, (const uint8_t *)0x5c80u);
+    if (color)
+        set_sprite_palette(2, 1, colors);
+    OBP1_REG = 0xd0; /* White keys, light grey symbols, black lettering. */
+    object = 0;
+}
+
+static void badge(uint8_t kind, uint8_t x, uint8_t y) {
+    for (uint8_t i = 0; i < 4; ++i) {
+        set_sprite_tile(object, 1 + 4 * kind + i);
+        set_sprite_prop(object, 2 | S_PALETTE);
+        move_sprite(object, x + 8 + (i & 1) * 8, y + 16 + (i & 2) * 4);
+        ++object;
+    }
+}
+
+static void action(uint8_t cap, uint8_t sign, uint8_t x, uint8_t row) {
+    uint8_t y = 8 * row - 4;
+    badge(cap, x, y);
+    badge(sign, x + 16, y);
+}
+
 static void credits(void) {
     scene = CREDITS;
     setup_screen(0);
     balloon();
     colorize(0, 4, 20, 2, 6);
     centered(4, L("JUEGO PARA MEMORIZAR", "MEMORY GAME"));
-    centered(7, "DISNEY SOFTWARE");
-    centered(8, L("MS-DOS / ESPA$OL", "MS-DOS / SPANISH"));
-    centered(11, L("ADAPTACI=N GB Y GBC", "GB AND GBC PORT"));
-    colorize(0, 12, 20, 2, 4);
-    centered(12, "LEOPOLDO PLA (@lpla)");
-    centered(13, "2026");
-    centered(15, L("VERSI=N NO OFICIAL", "UNOFFICIAL VERSION"));
-    centered(17, L(KEY_B " VOLVER", KEY_B " BACK"));
+    centered(6, "DISNEY SOFTWARE");
+    centered(7, L("MS-DOS / ESPA$OL", "MS-DOS / SPANISH"));
+    centered(10, L("ADAPTACI=N GB Y GBC", "GB AND GBC PORT"));
+    colorize(0, 11, 20, 2, 4);
+    centered(11, "LEOPOLDO PLA (@lpla)");
+    centered(12, "2026");
+    centered(14, L("VERSI=N NO OFICIAL", "UNOFFICIAL VERSION"));
+    load_badges();
+    action(B_CAP, RETURN, 36, 16);
+    put(9, 16, 6, L("VOLVER", "BACK"));
     present();
 }
 
@@ -271,19 +294,32 @@ static void result(void) {
     quiet();
     setup_screen(0);
     group_photo();
-    if (!options.players)
-        clock_text(12, 14, solo_seconds);
+    load_badges();
     if (options.players) {
         centered(12, table.points[0] == table.points[1]  ? L("EMPATE", "DRAW")
                      : table.points[0] > table.points[1] ? L("GANA JUGADOR 1", "PLAYER 1 WINS")
                                                          : L("GANA JUGADOR 2", "PLAYER 2 WINS"));
-        put(11, 14, 2, L("J2", "P2"));
-        number(15, 14, table.points[1], 3);
-    } else
+        /* A draw awards both cups. Left and right keep their seats even
+         * when the second player is a computer-controlled character. */
+        if (table.points[1] >= table.points[0])
+            badge(CUP, 80, 108);
+        badge(options.players == LOCAL ? PERSON : GOOFY_FACE + options.players - GOOFY, 96, 108);
+        put(14, 14, 1, "2");
+        number(16, 14, table.points[1], 3);
+    } else {
         centered(12, L("BIEN HECHO!", "WELL DONE!"));
-    put(2, 14, 2, L("J1", "P1"));
-    number(5, 14, table.points[0], 3);
-    centered(16, L(KEY_A " REPETIR  " KEY_B " MEN%", KEY_A " AGAIN   " KEY_B " MENU"));
+        badge(WATCH, 88, 108);
+        clock_text(14, 14, solo_seconds);
+    }
+    if (!options.players || table.points[0] >= table.points[1])
+        badge(CUP, 0, 108);
+    badge(PERSON, 16, 108);
+    put(4, 14, 1, "1");
+    number(6, 14, table.points[0], 3);
+    action(A_CAP, REPLAY, 0, 16);
+    put(4, 16, 7, L("REPETIR", "AGAIN"));
+    action(B_CAP, LIST, 94, 16);
+    put(16, 16, 4, L("MEN%", "MENU"));
     present();
     trigger(FINALE);
     scene_start = now();
@@ -295,17 +331,21 @@ static void pause_game(uint8_t lost) {
     scene = lost ? TIMEOUT : PAUSE;
     setup_screen(0);
     balloon();
+    load_badges();
     colorize(0, 4, 20, 1, 6);
-    colorize(1, 10, 18, 1, 4);
     centered(4, lost ? L("TIEMPO AGOTADO", "TIME IS UP!") : L("PARTIDA EN PAUSA", "GAME PAUSED"));
     centered(6, modes[options.association]);
+    badge(lost ? SAND : BREAK, 22, 60);
     if (options.players)
         centered(8, table.player ? L("JUGADOR 2", "PLAYER 2") : L("JUGADOR 1", "PLAYER 1"));
     else
         clock_text(7, 8, solo_seconds);
-    centered(10, L(KEY_A " CONTINUAR", KEY_A " CONTINUE"));
+    colorize(0, 10, 20, 3, 6);
+    action(A_CAP, CONTINUE, 20, 11);
+    put(7, 11, 12, L("CONTINUAR", "CONTINUE"));
     if (!lost) {
-        centered(12, L(KEY_B " VOLVER AL MEN%", KEY_B " MAIN MENU"));
+        action(B_CAP, LIST, 20, 14);
+        put(7, 14, 12, L("IR AL MEN%", "MAIN MENU"));
     }
     present();
     scene_start = now();
@@ -397,13 +437,18 @@ static void turning(uint16_t elapsed) {
         }
         set_bkg_tiles(x, y, w, h, indices);
         scene_start += 40;
+        /* A bomb can end a turn on the very first card. Both paths
+         * replace row 13. Clear the feet of the two seat markers too. */
+        if (options.players && table.second == EMPTY)
+            fill_bkg_rect(5, 14, 10, 1, font_start);
         if (table.event == FIRST) {
             scene = PLAY;
             computer_slot = EMPTY;
             cpu_start = scene_start;
             /* No points, prompt or clock changed. Updating the whole
              * panel here can cost a frame before the second CPU click. */
-            caption(14, description(table.first));
+            example(0, table.first);
+            caption(13, description(table.first));
         } else {
             scene = READ;
             feedback_due = 1;
@@ -441,14 +486,15 @@ static void playing(uint16_t t) {
             pause_game(1);
             return;
         }
-        clock_text(15, 13, seconds);
+        clock_text(15, 12, seconds);
     }
     if (pressed & J_START) {
         pause_game(0);
         return;
     }
     if (options.players >= GOOFY && table.player) {
-        if (computer_slot == EMPTY && (uint16_t)(t - cpu_start) >= (table.first == EMPTY ? 80 : 1)) {
+        if (computer_slot == EMPTY &&
+            (uint16_t)(t - cpu_start) >= (table.first == EMPTY ? 80 : 1)) {
             computer_slot = computer();
             cursor = computer_slot;
             if (cursor != EMPTY)
@@ -496,11 +542,13 @@ static void configure(void) {
         return;
     }
     if (pressed & (J_UP | J_DOWN)) {
-        uint8_t old = menu_row;
         rotate(&menu_row, 7);
-        option_row(old);
-        option_row(menu_row);
         menu_marker();
+        return;
+    }
+    if ((pressed & J_SELECT) && !menu_row && has_words()) {
+        strict_words ^= 1;
+        option_row(0);
         return;
     }
     if (!(pressed & (J_LEFT | J_RIGHT)))
@@ -535,6 +583,7 @@ static void configure(void) {
     }
     /* The odd deck forces a wild card. Human/CPU selection also
        controls both the special cards and the per-turn timer. */
+    watch_buttons(J_A | J_START | J_B);
     option_row(menu_row);
     if (menu_row == 1 || menu_row == 2)
         option_row(3);
@@ -567,12 +616,12 @@ static void update(uint16_t t) {
         last_solo_tick += 120;
         if (solo_seconds < 5999)
             ++solo_seconds;
-        clock_text(15, 13, solo_seconds);
+        clock_text(15, 12, solo_seconds);
         if (scene == PEEK) {
             /* The hidden table will return in one refresh. Keep its
              * clock current so it never jumps back by three seconds. */
             LCDC_REG &= ~LCDCF_WIN9C00;
-            clock_text(15, 13, solo_seconds);
+            clock_text(15, 12, solo_seconds);
             LCDC_REG |= LCDCF_WIN9C00;
         }
     }
@@ -627,11 +676,12 @@ static void update(uint16_t t) {
         break;
     case PLAY:
         playing(t);
-        /* The first normal frame after restoring the cards can straddle
-         * a short START tap as well. Keep the timer listening between
-         * board polls, without accepting actions during a flip. */
+        /* A tap as short as a refresh can fall between consecutive
+         * polls. Arm the timer only after playing() has left us on a
+         * stable board. Never queue a flip during a deal, an animation
+         * or a computer turn. Start can pause either player's turn. */
         if (scene == PLAY)
-            watch_buttons(J_START);
+            watch_buttons(table.player && options.players >= GOOFY ? J_START : J_START | J_A | J_B);
         break;
     case TURNING:
         turning(elapsed);
@@ -654,6 +704,7 @@ static void update(uint16_t t) {
                 scene = PARTNER;
                 scene_start = t;
                 card(table.automatic, 0);
+                example(1, table.automatic);
                 caption(15, description(table.automatic));
             } else
                 resolve();
@@ -700,8 +751,6 @@ static void update(uint16_t t) {
 }
 
 void main(void) {
-    static const uint8_t arrow[] = {0,   0,   64,  64,  96, 96, 112, 112,
-                                    120, 120, 112, 112, 96, 96, 64,  64};
     uint8_t old;
     DISPLAY_OFF;
     /* GBDK starts the unused window on the other page. Our drawing
@@ -714,7 +763,6 @@ void main(void) {
         set_sprite_palette(0, 1, marker);
     }
     set_sprite_data(0, 1, corner);
-    set_sprite_data(1, 1, arrow);
     options.association = CHARACTERS;
     options.clock = 4;
     options.reading = 1;
