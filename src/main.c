@@ -147,11 +147,20 @@ static void watch_buttons(uint8_t allowed) {
  * Keep this boundary here so the guide and the pause exit behave alike.
  * The sound row can still request an explicit preview in configure(). */
 static void settings(void) {
+    /* Palette 5 belongs only to the sample pair. The windows and
+     * outlined wheels read as a car even without its red paint. */
+    static const palette_color_t sample[] = {RGB(30, 31, 30), RGB(15, 24, 28), RGB(28, 5, 6),
+                                             RGB(1, 3, 5)};
     static const palette_color_t glove[] = {RGB(31, 31, 31), RGB(1, 1, 2), RGB(20, 21, 21),
                                             RGB(31, 31, 31)};
-    static const uint8_t arrows[] = {0,    0, 0x40, 0, 0x60, 0, 0x70, 0, 0x78, 0, 0x70, 0,
-                                     0x60, 0, 0x40, 0, 0x38, 0, 0x44, 0, 0x44, 0, 0xfe, 0,
-                                     0xee, 0, 0xee, 0, 0xfe, 0, 0,    0};
+    /* The arrow and lock share the cursor palette. Repeat each row
+     * in both bitplanes to select its light outer ink (3) on CGB. */
+    static const uint8_t arrows[] = {
+        0x00, 0x00, 0x40, 0x40, 0x60, 0x60, 0x70, 0x70,
+        0x78, 0x78, 0x70, 0x70, 0x60, 0x60, 0x40, 0x40,
+        0x38, 0x38, 0x44, 0x44, 0x44, 0x44, 0xfe, 0xfe,
+        0xee, 0xee, 0xee, 0xee, 0xfe, 0xfe, 0x00, 0x00,
+    };
     quiet();
     if (scene == COVER || scene == GUIDE)
         watch_buttons(J_A | J_START | J_B);
@@ -165,6 +174,7 @@ static void settings(void) {
         set_bkg_tiles(0, 0, 20, 18, SETTINGS_PAGE + 360);
         VBK_REG = 0;
         set_sprite_palette(1, 1, glove);
+        set_bkg_palette(5, 1, sample);
     }
     /* A preview borrows sprite VRAM. Reload the markers on every visit. */
     SWITCH_ROM(6);
@@ -341,11 +351,18 @@ static void pause_game(uint8_t lost) {
     else
         clock_text(7, 8, solo_seconds);
     colorize(0, 10, 20, 3, 6);
-    action(A_CAP, CONTINUE, 20, 11);
-    put(7, 11, 12, L("CONTINUAR", "CONTINUE"));
+    badge(A_CAP, 6, 84);
+    badge(CONTINUE, 32, 84);
+    put(8, 11, 12, L("CONTINUAR", "CONTINUE"));
     if (!lost) {
-        action(B_CAP, LIST, 20, 14);
-        put(7, 14, 12, L("IR AL MEN%", "MAIN MENU"));
+        /* DOS puts STOP before its OK / Oops question. Here Start
+         * already opens that choice. Put the octagon only beside B,
+         * the action that actually ends the deal. The first 80 tiles
+         * belong to Mickey's speech balloon, the alphabet starts at 200. */
+        badge(B_CAP, 6, 116);
+        SWITCH_ROM(9);
+        paint(3, 14, 4, 3, 80, (const uint8_t *)0x7b00u);
+        put(8, 15, 12, L("IR AL MEN%", "MAIN MENU"));
     }
     present();
     scene_start = now();

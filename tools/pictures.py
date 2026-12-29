@@ -22,8 +22,10 @@ def arrow(c, x, y, ink=3, right=True):
         c.rect(x + (i if right else -i), y + i - 4, 1, 9 - 2 * i, ink)
 
 
-def stack(c, x, columns, rows, ink=3):
-    """8, 15 and 24 retain their actual 4x2, 5x3 and 6x4 shapes."""
+def stack(c, size, ink=3):
+    """Draw the 4×2, 5×3 or 6×4 deal in the first 24 pixels."""
+    columns, rows = 4 + size, 2 + size
+    x = 12 - columns * 2
     for r in range(rows):
         for k in range(columns):
             c.rect(x + k * 4, 8 - (rows * 3) // 2 + r * 3, 3, 2, ink)
@@ -42,14 +44,14 @@ def value(index):
     if index < 5:
         # Keep the association separate from the SELECT picture aid.
         # Reading practice never changes what constitutes a pair.
-        symbol = ("abc", "triangle", "ears", "triangle", "ears")[index]
+        symbol = ("abc", "car", "ears", "car", "ears")[index]
         mark(c, symbol, 8)
         mark(c, "abc" if index >= 3 else symbol, 40)
         c.rect(21, 7, 6, 2, 3)
         c.rect(23, 5, 2, 6, 3)
     elif index < 8:
         size = index - 5
-        stack(c, 12 - (size + 4) * 2, 4 + size, 2 + size)
+        stack(c, size)
         c.text(36, 5, ("8", "15", "24")[size], center=True)
     elif index < 13:
         n = index - 8
@@ -108,8 +110,8 @@ def menu(en):
     button(c, "B", 125, 16, 0, 3)
     mark(c, "return", 143, 16, (3, 2, 1, 0))
     labels = (
-        ("PAREJAS", "CARTAS", "JUGADORES", "ESPECIAL", "VER CARTAS", "RELOJ", "SONIDO"),
-        ("PAIRS", "CARDS", "PLAYERS", "SPECIALS", "SHOW TIME", "TIMER", "SOUND"),
+        ("PAREJAS", "CARTAS", "JUGADORES", "ESPECIAL", "VER PAREJA", "RELOJ", "SONIDO"),
+        ("PAIRS", "CARDS", "PLAYERS", "SPECIALS", "SHOW PAIR", "TIMER", "SOUND"),
     )[en]
     for i, label in enumerate(labels):
         y = 32 + 16 * i
@@ -120,7 +122,7 @@ def menu(en):
         c.rect(96, y, 48, 16, 0)
         for row in (0, 1):
             p = (4 + 2 * i + row) * 20 + 12
-            c.pal[p : p + 6] = bytes([4] * 6)
+            c.pal[p : p + 6] = bytes([4 if i else 5] * 6)
     page = bytearray(c.page(138))
     page.extend(bytes(34 * 16))
     for i in range(7):
@@ -136,14 +138,17 @@ def strip(action):
     """One resident HUD atlas, indexed by event. Ink 2 is warm yellow."""
     c = Canvas(160, 16)
     if action < 2:
-        mark(c, "pad", 10)
-        button(c, "A", 33)
-        mark(c, "flip", 49)
+        # Aligned pairs of tiles let the two A buttons share patterns.
+        # Leave the B group empty once this player has used the preview.
+        mark(c, "pad", 8)
+        button(c, "A", 25)
+        mark(c, "flip", 39)
         if action == 0:
-            button(c, "B", 71)
-            mark(c, "eye", 87)
-        button(c, "START", 122)
-        mark(c, "pause", 149)
+            button(c, "B", 56)
+            mark(c, "eye", 71)
+            # Tiles 10..12 on both rows take the current board shape.
+        button(c, "START", 126)
+        mark(c, "pause", 152)
     elif action == 2:
         mark(c, "console", 66)
         for x in (82, 90, 98):
@@ -151,7 +156,7 @@ def strip(action):
     else:
         # PAIR, MISMATCH, EXPLOSION, DOUBLE_LUCK, WILD.
         icon = ("tick", "cross", "bomb", "star", "star")[action - 3]
-        mark(c, icon, 35, inks=(0, 2, 1, 3))
+        mark(c, icon, 32, inks=(0, 2, 1, 3))
         if action in (3, 6, 7):
             c.rect(52, 7, 7, 2, 2)
             c.rect(55, 5, 2, 6, 2)
@@ -159,16 +164,32 @@ def strip(action):
         else:
             mark(c, "return", 64)
         button(c, "A", 113)
-        mark(c, "play", 131, inks=(0, 1, 2, 2))
+        mark(c, "play", 128, inks=(0, 1, 2, 2))
     return c
 
 
 def command_atlas():
+    """Tiles 114..119 vary with the deal. The rest are shared.
+
+    The first six tiles show exactly the same grid as the Cards row.
+    The dimensions stay fixed for a whole deal. Load the diagram once
+    in draw_board() and let scoreboard() show or hide it via the map.
+    """
+    boards = bytearray()
+    for size in range(3):
+        c = Canvas(24, 16)
+        stack(c, size, ink=2)
+        boards += c.blocks()
     patterns = {}
     maps = bytearray()
     for i in range(8):
-        for tile in strip(i).tiles():
-            maps.append(114 + patterns.setdefault(tile, len(patterns)))
+        for n, tile in enumerate(strip(i).tiles()):
+            row, col = divmod(n, 20)
+            if i == 0 and 10 <= col < 13:
+                assert not any(tile), "B or Start overlaps the preview grid"
+                maps.append(114 + 3 * row + col - 10)
+            else:
+                maps.append(120 + patterns.setdefault(tile, len(patterns)))
     # The waiting player must recognize when to pass the console.
     # Aim a pair of solid pointers at the current seat. Reuse menu
     # portraits in the other seat, with the same geometry on DMG.
@@ -181,12 +202,12 @@ def command_atlas():
             arrow(c, x - 15, 8)
             arrow(c, x + 15, 8, right=False)
             for tile in c.tiles():
-                maps.append(114 + patterns.setdefault(tile, len(patterns)))
-    if len(patterns) > 101:
+                maps.append(120 + patterns.setdefault(tile, len(patterns)))
+    if len(patterns) > 95:
         raise ValueError(f"{len(patterns)} tiles in control strip")
     # Tile 215 holds Á. Tile 233, formerly the accent, is the pawn.
     accent = native("specials-hud")[0x600 + 17 * 16 : 0x600 + 18 * 16]
-    return bytes([102]) + b"".join(patterns).ljust(101 * 16, b"\0") + accent + maps
+    return boards + b"".join(patterns).ljust(95 * 16, b"\0") + accent + maps
 
 
 def board_font(language):
@@ -236,6 +257,10 @@ def badges():
         c = Canvas(16, 16)
         if icon in ("A", "B"):
             button(c, icon, 8, 8, 1, 3)
+        elif icon == "play":
+            # Give the safe action some weight next to the STOP sign.
+            for y in range(14):
+                c.rect(2, 1 + y, 2 + 2 * min(y, 13 - y), 1, 2)
         elif icon in ("goofy", "daisy", "mickey"):
             role(c, 2 + ("goofy", "daisy", "mickey").index(icon), 8)
             # Restore the light paper inside the dark outline. OBJ
@@ -291,6 +316,30 @@ def cover(en):
     return c.page().ljust(0x1300, b"\0")
 
 
+def stop_sign(paper=False):
+    """The octagon in MAIN.PAK frame 39 is 32 × 26. Keep its width,
+    drop the two shadow rows and center the narrow letters on 4 × 3
+    tiles. A white rim against dark ink keeps the stop shape on DMG.
+    The corners match the felt in pause and the paper in the guide.
+    """
+    sign = Canvas(32, 24, 3 if paper else 0, 7)
+    for y in range(24):
+        edge = min(y, 23 - y)
+        for start, ink in ((0, 1), (1, 3), (2, 1)):
+            if edge >= start:
+                x = max(start, 7 + start - edge)
+                sign.rect(x, y, 32 - 2 * x, 1, ink)
+    mark(sign, "stop", 16, 12)
+    return sign.blocks() + sign.pal
+
+
+def peek_eye():
+    """The very same eye as on the control strip, above the open cards' caption."""
+    eye = Canvas(16, 16)
+    mark(eye, "eye", 8)
+    return eye.blocks()
+
+
 def guide(en, leaf):
     """Three picture examples, one per existing page. Keep short captions
     for readers, but show an actual match, a peek and the special cards."""
@@ -298,8 +347,8 @@ def guide(en, leaf):
     c.rect(0, 0, 160, 16, 0)
     c.rect(0, 128, 160, 16, 0)
     labels = (
-        ("BUSCA PAREJAS", "UNA AYUDA", "SUERTE Y BOMBAS"),
-        ("FIND PAIRS", "TAKE A PEEK", "LUCK AND BOMBS"),
+        ("BUSCA PAREJAS", "VER TODAS", "SUERTE Y BOMBAS"),
+        ("FIND PAIRS", "SEE ALL CARDS", "LUCK AND BOMBS"),
     )[en]
     c.text(8, 5, labels[leaf])
     c.text(141, 5, str(leaf + 1) + "/3", 3, True)
@@ -325,18 +374,24 @@ def guide(en, leaf):
             arrow(c, 99, y * 8 + 12, 0)
             mark(c, sign, 128, y * 8 + 12, dark)
     elif leaf == 1:
-        button(c, "B", 14, 36, 0, 3)
-        mark(c, "eye", 36, 36, dark)
-        for k in range(4):
-            show(7 + 3 * k, 3, k)
-        line(55, "UNA VEZ POR JUGADOR", "ONCE PER PLAYER")
-        button(c, "START", 33, 85, 0, 3)
-        mark(c, "pause", 67, 85, dark)
-        button(c, "A", 91, 85, 0, 3)
-        mark(c, "play", 107, 85, dark)
-        button(c, "B", 126, 85, 0, 3)
-        mark(c, "menu", 144, 85, dark)
-        line(104, "PAUSA / SEGUIR / SALIR", "PAUSE / RESUME / EXIT")
+        # Two complete boards, before and after the same button press.
+        # Real backs and two pairs connect the eye to the effect of B.
+        for k, face in enumerate((0, 1, 1, 0)):
+            dx, y = 3 * (k % 2), 3 + 3 * (k // 2)
+            show(1 + dx, y, 96)
+            show(13 + dx, y, face)
+        button(c, "B", 71, 37, 0, 3)
+        mark(c, "eye", 88, 37, dark)
+        c.rect(66, 54, 24, 3, 0)
+        arrow(c, 90, 55, 0)
+        line(77, "UNA VEZ POR JUGADOR", "ONCE PER PLAYER")
+        button(c, "START", 25, 100, 0, 3)
+        mark(c, "pause", 53, 100, dark)
+        button(c, "A", 73, 100, 0, 3)
+        mark(c, "play", 88, 100, dark)
+        button(c, "B", 108, 100, 0, 3)
+        c.paint(15, 11, stop_sign(paper=True), 4, 3)
+        line(116, "PAUSA / SEGUIR / SALIR", "PAUSE / RESUME / EXIT")
     else:
         for i, (kind, icon, result, word) in enumerate(
             (
@@ -367,7 +422,7 @@ def reading_switch():
     for strict in (False, True):
         c = Canvas(64, 16)
         button(c, "SELECT", 23)
-        mark(c, "abc" if strict else "eye", 55)
+        mark(c, "abc" if strict else "picture", 55)
         c.rect(0, 0, 64, 1, 2)
         c.rect(0, 15, 64, 1, 1)
         rows += c.blocks()

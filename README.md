@@ -15,7 +15,7 @@ Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge wo
 1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default. Wait 30 seconds and the settings open automatically.
 2. Press **A** to see the settings. Look for two Mickey silhouettes, a grid of eight cards and one player. Those are the defaults. Press **A** again to deal.
 3. Move the frame with the D-pad and turn two cards with **A**. A match earns 10 points and clears the pair. Missed cards turn back over.
-4. Save **B** until you need it. Each player gets one look at the whole board per deal. The small board stays visible for three seconds, the larger boards for two.
+4. Look for **B**, an eye and a tiny copy of the board. Press **B** to see all the cards for three seconds on the small board or two seconds on the larger boards. The eye disappears when you use it. Each player gets one look per deal.
 
 **Playing before learning to read.** Press **A** at the title, then **A** at the glove. The two question marks below the cards fill in as you play. Two identical pictures and a check mark mean a match. A cross means try again. A trophy marks the winner. At the end, **A** with the circular arrow plays again and **B** with the list goes back to settings. For an illustrated example, press **B** at the title.
 
@@ -24,23 +24,23 @@ Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge wo
 | Title | **A** or **Start** opens settings, **B** opens the guide, **Select** shows credits |
 | Guide | **Left** goes back a page, **Right** or **A** advances, **B** returns to the title |
 | Settings | **Up/Down** selects a row, **Left/Right** changes it, **A** or **Start** deals, **B** returns |
-| First settings row, when a word or name is shown | **Select** switches between the eye (pictures) and ABC (reading practice) |
+| First settings row, when a word or name is shown | **Select** switches between a framed picture (illustrations) and ABC (reading practice) |
 | Your turn | D-pad moves, **A** flips, **B** previews, **Start** pauses while choosing |
 | Reading a result | **A** or **Start** advances once the cards have opened |
-| Pause | **A** or **Start** resumes, **B** goes back to settings and ends this deal |
+| Pause | **A** or **Start** resumes, **B** beside the STOP sign ends this deal and returns to settings |
 | Final score | **A** plays another deal with the same settings, **B** changes them |
 
 ### Reading practice
 
-The triangle stands for an object, the mouse ears for a character and ABC for a written card. Left and Right cycle through the five combinations in the DOS order. The eye is on by default. Flipping a word shows its picture in the small panel. A preview with **B** shows the picture side of all written cards for the usual two or three seconds.
+The little car from the title stands for objects. Mouse ears stand for characters and ABC for words or names. Press Left or Right to try the five combinations in the DOS order. For example, a car beside ABC means matching an object to its name. Picture hints are on by default. Flipping a word shows its picture in the small panel. A preview with **B** shows the picture side of all written cards for the usual two or three seconds.
 
-For a spelling challenge, choose a combination containing ABC and press **Select** on the first row. The eye beside the Select button changes to ABC. Now word cards stay written during previews and the panel shows a neutral ABC tile instead of supplying the picture. The choice lasts until you switch it back or turn off the console.
+For a spelling challenge, choose a combination containing ABC and press **Select** on the first row. The framed picture beside Select changes to ABC. Now word cards stay written during previews and the panel shows a neutral ABC tile instead of supplying the picture. The choice lasts until you switch it back or turn off the console.
 
 ### Try a harder deal
 
 - **Five ways to pair.** Match two words, two objects or two characters. In the mixed games, look for the matching word or name. Two different drawings can belong together.
 - **Two players.** Pass the console after a miss or a timeout. Keep playing after a match. Two arrows point at the current player. The small pennant beside the score stays visible when you open a card. The computer choices are Goofy, Daisy and Mickey. They remember some of your misses, too.
-- **Two clocks.** Read Time controls how long a result stays visible, from one to three seconds. Timer limits a competitive turn. In Solo the clock measures elapsed time and keeps running during a preview. Pause stops it.
+- **Two clocks.** Show Pair sets how long the two cards stay open after the second flip, from one to three seconds. Timer limits a competitive turn. In Solo the clock measures elapsed time and keeps running during a preview. Pause stops it.
 - **A challenge.** Try 24 cards and Character / Name against Mickey. Before you spend your preview, try to recall which unmatched cards he has already seen.
 
 ### Special cards

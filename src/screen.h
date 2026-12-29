@@ -5,6 +5,7 @@ static const uint8_t card_width[] = {4, 3, 3}, card_height[] = {6, 4, 3};
 static const uint8_t margin[] = {0, 0, 1}, stride[] = {5, 4, 3};
 static const uint16_t text_start[] = {0, 6528, 12240};
 static uint8_t font_start;
+#define BOARD_FONT ((const uint8_t *)L(0x4600u, 0x4fc0u))
 /* Pixel index 0 is the felt only in board palette 0. Clearing just
  * the tile number on CGB leaves a mosaic of the former card palettes.
  * The window layer is never displayed. Normally both map selectors
@@ -24,15 +25,14 @@ static void erase(uint8_t x, uint8_t y, uint8_t w, uint8_t h) {
 }
 
 static uint8_t flip_attr[24];
-/* Each corner is two nested strokes, entirely inside the old 8x8
- * footprint. On DMG the old grey inside stroke disappeared against
- * the castle's frame. OBP0 (0x1c) maps indices 3 and 1 to white and
- * black. Keep the glove on its original palette and map the same two
- * indices to the original black and yellow on CGB. No palette writes,
- * extra objects or tile uploads are needed on cursor movement. */
+/* Each 8×8 corner has a light outer L (ink 3) and a dark inner L
+ * (ink 1). On the 24-card back the bottom and right edges already
+ * have dark shadows. Reversing these inks hides the outer stroke in
+ * the shadow and leaves only yellow on cream at the lower right.
+ * OBP0 = 0x1c gives the same contrast order in monochrome. */
 static const uint8_t corner[] = {255, 255, 255, 128, 192, 128, 192, 128,
                                  192, 128, 192, 128, 192, 128, 192, 128};
-static const uint16_t marker[] = {RGB(31, 31, 31), RGB(31, 29, 4), RGB(31, 9, 2), RGB(1, 1, 1)};
+static const uint16_t marker[] = {RGB(31, 31, 31), RGB(1, 1, 1), RGB(31, 9, 2), RGB(31, 29, 4)};
 static void hide(void) {
     for (uint8_t i = 0; i < 32; i++)
         hide_sprite(i);
@@ -119,11 +119,18 @@ static void setup_screen(uint8_t board) {
                                        : scene == COVER ? 64
                                        : scene == LOGO  ? 0
                                                         : 96));
+    if (color && (scene == PAUSE || (scene == GUIDE && leaf == 1))) {
+        /* The sign owns palette 7 only on these two pages. Preserve
+         * the felt in its corners and a white rim in both models. */
+        static const palette_color_t stop[] = {RGB(2, 15, 16), RGB(23, 2, 3), RGB(30, 8, 6),
+                                               RGB(31, 31, 30)};
+        set_bkg_palette(7, 1, stop);
+    }
     font_start = board ? 216 : 200;
     SWITCH_ROM(4);
     if (board) {
         SWITCH_ROM(14);
-        set_bkg_data(font_start, 40, (const uint8_t *)L(0x4600u, 0x4fc0u));
+        set_bkg_data(font_start, 40, BOARD_FONT);
     } else {
         set_bkg_data(font_start, sizeof(alphabet) - 1, (const uint8_t *)(0x4000 + 390 * 17));
     }
@@ -314,9 +321,21 @@ static void caption(uint8_t row, const char *label) {
     set_win_tiles(3, row, 14, 1, row_buffer);
 }
 
-/* Byte 0 is the pattern count. Eight command maps and eight seat maps follow the
- * 102-tile reservation. See command_atlas() in tools/pictures.py. */
-#define STRIPS ((const uint8_t *)0x5400u)
+/* All 216 face slots can be visible at once. The score and the peek
+ * caption never need V, W, X, Y (or their accented replacements).
+ * Borrow just those four patterns while the ordinary captions are
+ * hidden. The temporary eye is identical to the one beside B. */
+enum { PEEK_EYE = 216 + 22 };
+static const uint8_t eye_tiles[] = {PEEK_EYE, PEEK_EYE + 1u, PEEK_EYE + 2u, PEEK_EYE + 3u};
+
+/* Bank 14, from command_atlas() in tools/pictures.py. Each board
+ * diagram occupies six tiles. Only the diagram for this deal enters
+ * VRAM, followed by the shared icons, the accent and the alphabet.
+ * The maps select these resident tiles as the turn changes. */
+#define BOARD_DIAGRAMS ((const uint8_t *)0x5380u)
+#define CONTROL_TILES (BOARD_DIAGRAMS + 3 * 6 * 16)
+#define CONTROL_MAPS (CONTROL_TILES + 96 * 16)
+#define SEAT_MAPS (CONTROL_MAPS + 8 * 40)
 static void scoreboard(void) {
     uint8_t turn = table.player, cpu = turn && options.players >= GOOFY;
     /* Q is the tiny pawn in the board font. The pennant points to
@@ -332,7 +351,10 @@ static void scoreboard(void) {
         clock_text(15, 12, options.players ? seconds : solo_seconds);
     }
     if (scene == PEEK) {
-        centered(15, L("MIRA LAS CARTAS", "REMEMBER THE CARDS"));
+        SWITCH_ROM(14);
+        set_bkg_data(PEEK_EYE, 4, (const uint8_t *)0x6180u);
+        set_win_tiles(9, 13, 2, 2, eye_tiles);
+        centered(16, L("MIRA LAS CARTAS", "REMEMBER THE CARDS"));
         return;
     }
     example(0, table.first);
@@ -343,9 +365,9 @@ static void scoreboard(void) {
     SWITCH_ROM(14);
     if (options.players && table.first == EMPTY) {
         uint8_t pair = 2 * (options.players - 1) + turn;
-        set_bkg_tiles(5, 13, 10, 2, STRIPS + 1 + 102 * 16 + 8 * 40 + pair * 20u);
+        set_bkg_tiles(5, 13, 10, 2, SEAT_MAPS + pair * 20u);
     }
-    set_bkg_tiles(0, 16, 20, 2, STRIPS + 1 + 102 * 16 + index * 40u);
+    set_bkg_tiles(0, 16, 20, 2, CONTROL_MAPS + index * 40u);
 }
 
 /* Count actual refreshes while the hidden faces are on the LCD.
@@ -388,7 +410,8 @@ static void draw_board(uint8_t peek) {
     colorize(0, 12, 20, 6, 2);
     if (!peek) {
         SWITCH_ROM(14);
-        set_bkg_data(114, *STRIPS, STRIPS + 1);
+        set_bkg_data(114, 6, BOARD_DIAGRAMS + options.size * 96u);
+        set_bkg_data(120, 96, CONTROL_TILES);
         colorize(0, 16, 20, 2, 4);
     }
     scoreboard();
@@ -410,7 +433,8 @@ static void close_peek(void) {
      * and the part of the command atlas that overlaps the other page. */
     set_sprite_data(0, 1, corner);
     SWITCH_ROM(14);
-    set_bkg_data(128, *STRIPS - 14, STRIPS + 1 + 14 * 16);
+    set_bkg_data(128, 88, CONTROL_TILES + 8 * 16);
+    set_bkg_data(PEEK_EYE, 4, BOARD_FONT + (PEEK_EYE - 216) * 16);
     scoreboard();
     focus();
 }

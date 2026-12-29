@@ -47,7 +47,10 @@ def graphics_banks(rules):
     # Bank 9. Native values are 48 x 16 pixels (12 tiles). Matching
     # one value never invalidates the other six or the glove sprites.
     values = b"".join(pictures.value(i) for i in range(48))
-    yield pad(en[BANK:] + values, 0x3300) + pictures.reading_switch() + pictures.opponent_labels()
+    menu = pad(en[BANK:] + values, 0x3300) + pictures.reading_switch() + pictures.opponent_labels()
+    # The sign belongs to the B action in pause. The illustrated guide
+    # draws the same sign directly into its own page, on white paper.
+    yield pad(menu, 0x3B00) + pictures.stop_sign()
     # Bank 10. Rules, three English dialogue panels and two settings pages.
     pages = [pad(pictures.menu(en), 0xE00) for en in range(2)]
     yield rules + read("balloons-en", 3840) + b"".join(pages)
@@ -61,10 +64,11 @@ def graphics_banks(rules):
         at = en * 0x9C0 + 0x600
         special[at : at + 640] = pictures.board_font(en)
     yield (
-        pad(special, 0x1400)
-        + pad(pictures.command_atlas(), 0x880)  # $5400
+        special
+        + pad(pictures.command_atlas(), 0x900)  # $5380
         + pad(pictures.badges(), 0x380)  # $5c80
-        + pad(pictures.placeholders(), 0x200)  # $6000
+        + pad(pictures.placeholders(), 0x180)  # $6000
+        + pad(pictures.peek_eye(), 0x80)  # $6180
         + decks.miniatures()  # $6200
     )
     yield read("opening", 2 * 0x1300)  # 15, the two opening screens
