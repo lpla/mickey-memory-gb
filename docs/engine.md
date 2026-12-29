@@ -60,6 +60,22 @@ Look up object 4 in [words.tsv](../native/words.tsv). The player should see **Pe
 
 [decks.py](../tools/decks.py) derives the paper letters and the C strings from that single table. `description()` indexes a block of 70 captions per language. The first 24 are characters, followed by 8, 14 and 24 objects. Each picture in the small panel comes from the same size as the current board. The two smaller deals need 44 miniatures, each containing nine patterns and nine attributes. At 153 bytes each they cost 6,732 bytes in bank 14. The largest deal reuses the faces in bank 3.
 
+### Fitting the lettering on a card
+
+The DOS program stores three drawings of a word in TILE_W and three of a name in TILE_N. The block number also changes the lettering. [decks.py](../tools/decks.py) uses the same distinction when it builds each record.
+
+| Board | DOS face | Handheld face | What to look for |
+| --- | --- | --- | --- |
+| 8 | 60 × 84 | 32 × 48 | Mixed case with a white outline. The C of Car and Cup is ten pixels tall. The p has a three-pixel descender below the common baseline. |
+| 15 | 48 × 56 | 24 × 32 | An initial above the caption. Long names need a smaller initial to leave room for every letter below it. |
+| 24 | 40 × 41 | 24 × 24 | Uppercase labels. The central rows fit up to 22 pixels of lettering. The corners leave 20 pixels for the lines of a long name. |
+
+Try a word with an accent, such as PÁJARO. In [lettering.py](../tools/lettering.py), `line()` measures actual glyph widths and adds the accent before centring the ink. `label()` aligns the letters with their neighbours and extends the paper upwards for the accent. The upper and lower eight rows share space with the selection frame. `draw()` rejects any letter that would fall under its two-pixel strokes. Keep that check in sync with `focus()` in [screen.h](../src/screen.h).
+
+To change a line break, edit `WRAP` in [decks.py](../tools/decks.py). A slash starts the next line. The packer checks that all the letters from the vocabulary survive. For a new glyph, draw the dots in the appropriate bitmap sheet. The build outputs the same number of tiles and attributes per card. Flipping one costs no runtime typesetting or extra graphics memory.
+
+To inspect the printed deck, choose a mode with ABC, press Select on the first row until ABC replaces the picture, deal and press B. Check the word again after flipping its card. The cursor is visible only in the second view.
+
 ### How the DOS controls fit on the handheld
 
 The Spanish program draws a triangle for an object (MAIN.PAK frames 13 and 15). The handheld uses the car from the two title cards and the eight-card object set. It keeps the same symbol at every size. The car describes the category, so changing the size reveals nothing about the next deal. In `cards-8.bin` the car is record 17 (two sets of eight, then object 1). Its 24 attributes select the warm palette. The miniature inherits the same ink when `miniatures()` samples the card.

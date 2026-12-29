@@ -8,77 +8,40 @@ An identity is an index into a particular list, never a global noun.
 
 import csv
 from pathlib import Path
+
+import lettering
 from pixels import Canvas
 
 SIZES = ((8, 8, 32, 48), (15, 14, 24, 32), (24, 24, 24, 24))
 
-# Each digit is one three-bit scanline, A through Z.
-SMALL = [
-    "25755",
-    "65656",
-    "34443",
-    "65556",
-    "74647",
-    "74644",
-    "34553",
-    "55755",
-    "72227",
-    "11152",
-    "55655",
-    "44447",
-    "57755",
-    "65555",
-    "25552",
-    "65644",
-    "25573",
-    "65655",
-    "34216",
-    "72222",
-    "55557",
-    "55552",
-    "55775",
-    "55255",
-    "55222",
-    "71247",
-]
+# Explicit line breaks for the 24-pixel-wide cards. A slash starts a
+# new line. A space separates words printed together on the same line.
 WRAP = {
-    "SEBASTIAN": "SEBAS TIAN",
-    "JIMINY CRICKET": "JIMINY CRICK ET",
-    "SCROOGE MCDUCK": "SCROO GE MCDUCK",
-    "FLOUNDER": "FLOUN DER",
-    "KIT CLOUDKICKER": "KIT CLOUD KICKER",
-    "CHERRIES": "CHER RIES",
-    "WHISTLE": "WHIS TLE",
-    "MICKEY": "MIC KEY",
-    "MINNIE": "MIN NIE",
-    "DONALD": "DO NALD",
-    "JUANITO": "JUA NITO",
-    "DON KARNAGE": "DON KAR NAGE",
-    "TÍO GILITO": "TÍO GILI TO",
-    "MANZANA": "MAN ZANA",
-    "BALLOON": "BAL LOON",
-    "SEBASTIÁN": "SEBAS TIÁN",
-    "POLOCHON": "POLO CHON",
-    "ZIPPER": "ZIP PER",
-    "REBECCA": "RE BEC CA",
-    "CAMPANILLA": "CAMPA NILLA",
-    "KIT NUBARRÓN": "KIT NUBA RRÓN",
-    "CEREZAS": "CERE ZAS",
-    "FRUTAS": "FRU TAS",
-    "ESCALERA": "ESCA LERA",
-    "PLANTA": "PLAN TA",
-    "PÁJARO": "PÁJA RO",
-    "MARIONETA": "MARIO NETA",
-    "CUERDA": "CUER DA",
-    "DIENTE": "DIEN TE",
-    "ANILLO": "ANI LLO",
-    "SARTÉN": "SAR TÉN",
-    "DESPERTADOR": "DES PER TADOR",
-    "SILBATO": "SIL BATO",
-    "ESCOBA": "ESCO BA",
-    "NARANJA": "NARAN JA",
-    "CAMPANA": "CAM PANA",
-    "BOTELLA": "BOTE LLA",
+    "BALLOON": "BAL/LOON",
+    "BOTELLA": "BOTE/LLA",
+    "CAMPANA": "CAM/PANA",
+    "CAMPANILLA": "CAMPA/NILLA",
+    "CEREZAS": "CERE/ZAS",
+    "CHERRIES": "CHER/RIES",
+    "DESPERTADOR": "DES/PER/TADOR",
+    "DON KARNAGE": "DON/KAR/NAGE",
+    "ESCALERA": "ESCA/LERA",
+    "FLOUNDER": "FLOUN/DER",
+    "FRYING PAN": "FRY/ING/PAN",
+    "JIMINY CRICKET": "JIMINY/CRICK/ET",
+    "JUANITO": "JUA/NITO",
+    "KIT CLOUDKICKER": "KIT/CLOUD/KICKER",
+    "KIT NUBARRÓN": "KIT/NUBA/RRÓN",
+    "MANZANA": "MAN/ZANA",
+    "MARIONETA": "MARIO/NETA",
+    "NARANJA": "NARAN/JA",
+    "POLOCHON": "POLO/CHON",
+    "REBECCA": "RE/BEC/CA",
+    "SCROOGE MCDUCK": "SCROO/GE MC/DUCK",
+    "SEBASTIAN": "SEBAS/TIAN",
+    "SEBASTIÁN": "SEBAS/TIÁN",
+    "SILBATO": "SIL/BATO",
+    "WHISTLE": "WHIS/TLE",
 }
 
 
@@ -100,41 +63,63 @@ def vocabulary():
     return result
 
 
-def card(word, width, height, palette):
-    """Render a paper strip, keeping all letters, accents and the border
-    between adjacent six-letter cards on the most crowded board."""
+def paper(width, height, palette):
+    """Quieter version of the rays behind the VGA lettering.
+
+    Use the same pattern for every word in the deck, so matching
+    the background alone can never give away a pair. The two axes
+    are scaled to the card's aspect ratio before dividing the fan.
+    """
     c = Canvas(width, height, palette=palette)
     for y in range(1, height - 1):
         for x in range(1, width - 1):
-            c.rows[y][x] = 1 if (x + 2 * y) % 13 < 4 else 2 if (2 * x - y) % 15 < 7 else 3
-    lines = word.split()
-    if any(4 * len(line) > width for line in lines):
-        lines = WRAP[word].split()
-    if (
-        "".join(lines) != word.replace(" ", "")
-        or 6 * len(lines) >= height
-        or any(4 * len(line) > width for line in lines)
-    ):
-        raise ValueError(f"Word doesn't fit a {width} x {height} card: {word}")
-    h = len(lines) * 6
-    y = (height - h) // 2
-    c.rect(0, y - 1, width, h + 1, 3)
-    if width == height:
-        c.rect(width - 1, y - 1, 1, h + 1, 2)
-    c.rect(0, y - 2, width, 1, 0)
-    c.rect(0, y + h, width, 1, 0)
-    for line in lines:
-        x = (width - 4 * len(line) + 1) // 2
-        for letter in line:
-            if letter in "ÁÉÍÓ":
-                c.rows[y - 1][x + 2] = 0
-                letter = "AEIO"["ÁÉÍÓ".index(letter)]
-            for dy, bits in enumerate(SMALL[ord(letter) - 65]):
-                for dx in range(3):
-                    if int(bits) & (4 >> dx):
-                        c.rows[y + dy][x + dx] = 0
-            x += 4
-        y += 6
+            u = (2 * x + 1 - width) * height
+            v = (2 * y + 1 - height) * width
+            if v < 0:
+                u, v = -u, -v
+            if u < -3 * v or -v <= 3 * u < 0 or v <= 3 * u < 3 * v:
+                ink = 3
+            elif -3 * v <= 3 * u < -v or v <= u <= 3 * v:
+                ink = 1 if (x + 2 * y) % 5 == 0 else 2
+            else:
+                ink = 2
+            c.rows[y][x] = ink
+    return c
+
+
+def caption_lines(word, height):
+    """Use the line breaks from the card, preserving the HUD spelling."""
+    lines = WRAP.get(word, word.replace(" ", "/")).split("/")
+    if "".join(lines).replace(" ", "") != word.replace(" ", ""):
+        raise ValueError(f"Check spelling after wrapping {word}")
+    if len(lines) == 3:
+        faces = (lettering.MICRO, lettering.NARROW_MICRO)
+    elif height == 32:
+        faces = lettering.SHORT
+        if " " in word:
+            lines = [text.title() for text in lines]
+        else:
+            lines = [lines[0].capitalize()] + [text.lower() for text in lines[1:]]
+    else:
+        faces = lettering.LABELS
+    for index, text in enumerate(lines):
+        # The central strip is clear from edge to edge. On taller
+        # captions allow two pixels at each side for the cursor.
+        central = len(lines) == 1 or (height == 32 and index == 0)
+        yield lettering.line(text, faces, 22 if central else 20)
+
+
+def card(word, width, height, palette):
+    """Match the three print designs of TILE_N and TILE_W at build time."""
+    c = paper(width, height, palette)
+    if height == 48:
+        lettering.title(c, word)
+    else:
+        marks = lettering.center(caption_lines(word, height), width)
+        if height == 32:
+            lettering.initial(c, word, marks)
+        else:
+            lettering.label(c, marks)
     return c.blocks() + c.pal
 
 
