@@ -32,9 +32,9 @@ The three sizes use 8, 14 and 24 possible ordinary identities respectively. A 15
 
 [The packer](../tools/cartridge.py) builds a 64-bank ROM. Bank 0 is always visible. Selecting a different 16 KiB bank changes the bytes visible at `$4000–$7FFF`.
 
-| Banks | Input under [native/](../native) | Reader |
+| Banks | Code, generated data and [native assets](../native) | Reader |
 | --- | --- | --- |
-| 0 | Fixed program, audio interrupt and bank switching | `main.c` and `memory.c` |
+| 0 | Main loop, audio interrupt and bank switching | [main.c](../src/main.c), [audio.h](../src/audio.h) and [screen.h](../src/screen.h) |
 | 1–3 | `cards-8`, `cards-15`, `cards-24` | `card()` and `paint()` |
 | 4 | `portraits`, including the type and menu artwork | `setup_screen()`, `balloon()` |
 | 5–6, 8–9 | Word cards from [words.tsv](../native/words.tsv), plus end animation changes and the glove in 6 | `card()` |

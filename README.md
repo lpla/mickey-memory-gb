@@ -4,13 +4,19 @@ An unofficial Game Boy and Game Boy Color port of **Mickey · Juego para memoriz
 
 Turn over two cards and find the twins. Compare the little pictures below the board, even when a card says **GOOFY** in a language you cannot read. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
 
-**[Play](#play)** · [Special cards](#special-cards) · [Sound](#sound) · [Build](#build) · [Inside the game](docs/engine.md)
+**[Download Mickey.gb](https://github.com/lpla/mickey-memory-gb/releases/latest/download/Mickey.gb)** · **[Play in your browser](https://pacofonix.itch.io/mickey-memory-gb)** · [Controls](#play) · [Reading practice](#reading-practice) · [Build](#build) · [Changes](CHANGELOG.md) · [Inside the game](docs/engine.md)
 
-![The picture menu on Game Boy and a word matched to its picture on Game Boy Color](docs/preview.png)
+![On Game Boy the glove points to two Mickey silhouettes. On Game Boy Color the word Car and the picture of a car match for ten points.](docs/preview.png)
+
+**First deal.** At the title, press **A** twice for eight character cards. Press **B** at the title for a picture guide, or during your turn for one look at the whole board.
+
+**En castellano.** Pulsa **A** dos veces para jugar. Mueve el marco con la cruceta y dale a **A** para levantar una carta. Si las dos imágenes de abajo son iguales, has encontrado la pareja.
 
 ## Play
 
-Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge works in monochrome and colour. If you have the source tree, [build the ROM](#build) first.
+**In a browser**, use the arrows to move, **Z** for A, **X** for B, **Enter** for Start and **Shift** for Select. Press **H** or tap **?** for controls or to restart in monochrome. **M** toggles sound. Touchscreens have an on-screen pad.
+
+**With the download**, open **Mickey.gb** in a Game Boy emulator such as [SameBoy](https://sameboy.github.io/). The same ROM works in monochrome and colour. If you have the source tree, [build the ROM](#build) first.
 
 1. At the title, press **Left** or **Right** for English or Spanish. Spanish is the default. Wait 30 seconds and the settings open automatically.
 2. Press **A** to see the settings. Look for two Mickey silhouettes, a grid of eight cards and one player. Those are the defaults. Press **A** again to deal.
@@ -22,19 +28,23 @@ Open **Mickey.gb** in a Game Boy emulator such as SameBoy. The same cartridge wo
 | Where | Buttons |
 | --- | --- |
 | Title | **A** or **Start** opens settings, **B** opens the guide, **Select** shows credits |
-| Guide | **Left** goes back a page, **Right** or **A** advances, **B** returns to the title |
+| Guide | **Left** goes back a page. **Right**, **A** or **Start** advances to the next page, then settings. **B** returns to the title. |
 | Settings | **Up/Down** selects a row, **Left/Right** changes it, **A** or **Start** deals, **B** returns |
 | First settings row, when a word or name is shown | **Select** switches between a framed picture (illustrations) and ABC (reading practice) |
 | Your turn | D-pad moves, **A** flips, **B** previews, **Start** pauses while choosing |
 | Reading a result | **A** or **Start** advances once the cards have opened |
 | Pause | **A** or **Start** resumes, **B** beside the STOP sign ends this deal and returns to settings |
-| Final score | **A** plays another deal with the same settings, **B** changes them |
+| Final score | **A** or **Start** deals again with the same settings, **B** opens settings |
 
 ### Reading practice
 
 The little car from the title stands for objects. Mouse ears stand for characters and ABC for words or names. Press Left or Right to try the five combinations in the DOS order. For example, a car beside ABC means matching an object to its name. Picture hints are on by default. Flipping a word shows its picture in the small panel. A preview with **B** shows the picture side of all written cards for the usual two or three seconds.
 
 For a spelling challenge, choose a combination containing ABC and press **Select** on the first row. The framed picture beside Select changes to ABC. Now word cards stay written during previews and the panel shows a neutral ABC tile instead of supplying the picture. The choice lasts until you switch it back or turn off the console.
+
+![A 15-card deal uses a large initial above each word. A monochrome 24-card deal uses short lines of capitals. Both show written cards during the preview.](docs/reading.png)
+
+Try the three sizes with the picture hints off. On eight cards, look for the different endings in **Car** and **Cup**. On fifteen cards, the large initial helps you find the word below. On twenty-four, read the short lines from top to bottom. [See how the letters fit](docs/engine.md#fitting-the-lettering-on-a-card).
 
 ### Try a harder deal
 
@@ -77,7 +87,7 @@ All inputs are here, including converted artwork and both music arrangements. Ed
 
 [Follow one button press](docs/engine.md) from the D-pad to the rules, the LCD and the sound driver. The guide includes a small first edit and a map of the card data.
 
-For a bug report, include the emulator and model, language, board size, pairing mode, opponent, special cards and the last two choices you made. If it only happens during a preview or a pause, say which key was held when play resumed. For a fix, explain what should happen and try the same situation in both monochrome and colour.
+When [reporting a bug](https://github.com/lpla/mickey-memory-gb/issues), include the emulator and model, language, board size, pairing mode, opponent, special cards and the last two choices you made. If it only happens during a preview or a pause, say which key was held when play resumed. For a fix, explain what should happen and try the same situation in both monochrome and colour.
 
 ## Credits
 
