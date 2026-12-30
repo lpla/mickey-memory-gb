@@ -4,9 +4,9 @@ An unofficial Game Boy and Game Boy Color port of **Mickey · Juego para memoriz
 
 Turn over two cards and find the twins. Compare the little pictures below the board, even when a card says **GOOFY** in a language you cannot read. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
 
-**[Published version](https://github.com/lpla/mickey-memory-gb/releases/latest/download/Mickey.gb)** · **[Play the published version](https://pacofonix.itch.io/mickey-memory-gb)** · [Controls](#play) · [Reading practice](#reading-practice) · [Build](#build) · [Changes](CHANGELOG.md) · [Inside the game](docs/engine.md)
+**[Download Mickey.gb](https://github.com/lpla/mickey-memory-gb/releases/latest/download/Mickey.gb)** · **[Play in your browser](https://pacofonix.itch.io/mickey-memory-gb)** · [Controls](#play) · [Reading practice](#reading-practice) · [Build](#build) · [Changes](CHANGELOG.md) · [Inside the game](docs/engine.md)
 
-**128 KiB cartridge experiment.** Build this branch to hear the new arrangement. The links above point to the public game.
+**[New in v1.1.0](CHANGELOG.md)** · Picture hints, an illustrated guide and native Game Boy sound in a 128 KiB cartridge.
 
 ![On Game Boy the glove points to two Mickey silhouettes. On Game Boy Color the word Car and the picture of a car match for ten points.](docs/preview.png)
 
