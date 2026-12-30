@@ -6,6 +6,7 @@ from pitch, so a staccato repeat and a pitch bend cannot be confused.
 The two level columns preserve the carrier attenuation of the effects.
 No recorded samples, external sound fonts or floating point on the GB.
 """
+
 import csv
 import math
 from pathlib import Path
@@ -199,20 +200,3 @@ def table(banks, offsets):
         + array("effect_wave", EFFECT_WAVE)
         + array("music_wave", MUSIC_WAVE)
     )
-
-
-def compile_all():
-    streams = [score(i) for i in range(7)]
-    offsets = []
-    data = bytearray()
-    for stream in streams:
-        offsets.append(0x4000 + 8902 + len(data))
-        data.extend(stream)
-    if 8902 + len(data) > 16384:
-        raise ValueError("The score overflows bank 4")
-    Path("build/score.bin").write_bytes(data)
-    Path("build/score.h").write_text(table([4] * 7, offsets))
-
-
-if __name__ == "__main__":
-    compile_all()

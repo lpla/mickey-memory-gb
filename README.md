@@ -4,7 +4,9 @@ An unofficial Game Boy and Game Boy Color port of **Mickey · Juego para memoriz
 
 Turn over two cards and find the twins. Compare the little pictures below the board, even when a card says **GOOFY** in a language you cannot read. Play alone, pass the Game Boy to a friend or challenge one of three computer opponents.
 
-**[Download Mickey.gb](https://github.com/lpla/mickey-memory-gb/releases/latest/download/Mickey.gb)** · **[Play in your browser](https://pacofonix.itch.io/mickey-memory-gb)** · [Controls](#play) · [Reading practice](#reading-practice) · [Build](#build) · [Changes](CHANGELOG.md) · [Inside the game](docs/engine.md)
+**[Published version](https://github.com/lpla/mickey-memory-gb/releases/latest/download/Mickey.gb)** · **[Play the published version](https://pacofonix.itch.io/mickey-memory-gb)** · [Controls](#play) · [Reading practice](#reading-practice) · [Build](#build) · [Changes](CHANGELOG.md) · [Inside the game](docs/engine.md)
+
+**128 KiB cartridge experiment.** Build this branch to hear the new arrangement. The links above point to the public game.
 
 ![On Game Boy the glove points to two Mickey silhouettes. On Game Boy Color the word Car and the picture of a car match for ten points.](docs/preview.png)
 
@@ -69,7 +71,9 @@ The game ends when fewer than two non-bomb cards remain. You can finish with a c
 
 The title tune plays once. The group photo at the end of a deal moves once and holds its last pose while the music finishes. **A** deals again and **B** opens the settings. Either choice stops the ending music.
 
-Settings open in silence. On the last row, choose **PCM**, **Game Boy** or **Off**. Selecting either arrangement previews the title from the beginning so you can compare the same passage. PCM combines sampled sound with the other Game Boy channels. Game Boy uses the pulse, wave and noise generators for the music. Both share the same in-game effects. The choice lasts until you turn the game off.
+Settings open in silence. Move the glove to the last row and press **Left** or **Right**. The musical notes turn sound on and preview the title. The crossed-out speaker mutes music and effects. The choice lasts until you switch off the console.
+
+Listen for the two pitches sliding past each other as a card turns, the three pulses of a match and the downward wobble of a miss. All of these sounds come from the Game Boy's own oscillators. The title sometimes needs more voices than the hardware can sustain, so one oscillator alternates between chord tones. [How the conversion works](docs/engine.md#one-clock-for-seven-cues)
 
 ## Build
 
@@ -79,9 +83,9 @@ Install [GBDK-2020 4.5.0](https://github.com/gbdk-2020/gbdk-2020/releases/tag/4.
 make GBDK_HOME=/path/to/gbdk
 ```
 
-`GBDK_HOME` points to the directory containing `bin/lcc`. If `lcc` is on your PATH, just run `make`. The result is **`build/Mickey.gb`**, a 1 MiB dual-mode MBC5 ROM. `make clean` removes the build directory. This game does not use save RAM.
+`GBDK_HOME` points to the directory containing `bin/lcc`. If `lcc` is on your PATH, just run `make`. The result is **`build/Mickey.gb`**, a 128 KiB dual-mode MBC5 ROM. `make clean` removes the build directory. This game does not use save RAM.
 
-All inputs are here, including converted artwork and both music arrangements. Edit [the word lists](native/words.tsv) to change a name once for both the paper card and its caption. No network connection, DOS installation or Python packages are needed for the build.
+The repository includes converted artwork and [the seven sound sequences](native/cues.tsv). The build prints available space and writes the placement of each block to `build/banks.txt`. Edit [the word lists](native/words.tsv) to change a name once for both the paper card and its caption. No network connection, DOS installation or Python packages are needed for the build.
 
 ## Make a change
 

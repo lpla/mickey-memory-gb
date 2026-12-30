@@ -161,7 +161,7 @@ def miniatures():
     """Give each of the two smaller deals its own 24x24 illustrations.
     Average the coverage of the original two-bit ink, preserving even
     one-pixel strokes. Do this at build time, never in the flip loop.
-    The 24-card deal already has native 24x24 art in bank 3.
+    The 24-card deal already has native 24x24 art in CARDS_24.
     """
     from collections import Counter
 

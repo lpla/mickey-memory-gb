@@ -21,19 +21,19 @@ build/%.o: src/%.c Makefile src/memory.h | build
 build/labels.h: tools/decks.py tools/pixels.py native/words.tsv native/portraits.bin | build
 	$(PYTHON) -B tools/decks.py
 
-build/score.h: tools/score.py native/cues.tsv | build
-	$(PYTHON) -B tools/score.py
+build/layout.h: $(wildcard tools/*.py native/*.bin native/*.tsv) | build
+	$(PYTHON) -B tools/cartridge.py prepare
 
-build/main.o: build/labels.h build/score.h src/audio.h src/screen.h native/media.h
+build/main.o: build/labels.h build/layout.h src/audio.h src/screen.h src/unpack.h native/media.h
 build/memory.o: src/random.h
 
-# Bank 10 starts with a 3 KiB slot for the rules. The packer checks
-# both ends of this reservation. Type 19h is MBC5 without save RAM.
+# Bank 1 starts with 2 KiB for the rules. Check the boundary before
+# copying any graphics. Type 19h is MBC5 without save RAM.
 build/program.gb: $(OBJECTS)
-	"$(LCC)" $(CFLAGS_GB) -Wm-yt0x19 -Wm-ynMICKEYES -Wl-m -Wl-j -Wm-yo16 -Wm-yc -o $@ $^
+	"$(LCC)" $(CFLAGS_GB) -Wm-yt0x19 -Wm-ynMICKEYES -Wl-m -Wl-j -Wm-yo8 -Wm-yc -o $@ $^
 
-$(ROM): build/program.gb $(wildcard tools/*.py) $(wildcard native/*.bin)
-	$(PYTHON) -B tools/cartridge.py "$<" "$@"
+$(ROM): build/program.gb build/layout.h
+	$(PYTHON) -B tools/cartridge.py finish
 
 clean:
 	rm -rf build

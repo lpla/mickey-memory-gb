@@ -1,8 +1,5 @@
 /* Screen data and DOS turn times in their original menu order. */
 #define FINAL_STEPS 59u
-#define CHANGES 0x4c80u
-#define PATTERNS 0x4000u
-#define BUBBLES 0x530fu
 static const uint16_t turn_times[] = {
     5, 10, 15, 20, 30, 60, 15, 120, 900, 20, 180, 1200, 30, 240, 1800, 0,
 };

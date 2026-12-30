@@ -8,6 +8,8 @@
 #include "memory.h"
 #include "media.h"
 #include "labels.h"
+#include "layout.h"
+#include "unpack.h"
 /* Shared with TIMA only between a slow screen change and the next frame. */
 static volatile uint8_t watch_mask, last_buttons, transfer_press;
 #include "audio.h"
@@ -49,14 +51,12 @@ static const char *const mode_labels[2][5] = {
 #define modes (mode_labels[english])
 #include "screen.h"
 
-/* Bank 4 holds the cover reference, finale, type and menu artwork. */
-#define BANNER ((const uint8_t *)(0x4000u + 390u * 17u + (sizeof(alphabet) - 1u) * 16u))
+/* The six speech panels share a border and palette layout. */
 static void balloon(void) {
-    SWITCH_ROM(4);
-    paint(0, 0, 20, 4, 0, BANNER);
     uint8_t page = scene == CREDITS ? 1 : scene == TIMEOUT ? 2 : 0;
-    SWITCH_ROM(english ? 10 : 7);
-    set_bkg_data(0, 80, (const uint8_t *)(L(BUBBLES, 0x4c00u) + 1280u * page));
+    SWITCH_ROM(BALLOONS_BANK);
+    picture(BALLOONS, 3 * english + page, canvas);
+    paint(0, 0, 20, 4, 0, canvas);
 }
 
 /* One row = one native-size example. Leave all seven examples resident.
@@ -64,12 +64,15 @@ static void balloon(void) {
  * ghost letters from the previous row. See tools/pictures.py for the
  * two static pages and their replaceable windows. */
 enum { HAND = 2, VALUE_TILE = 172 };
-#define SETTINGS_PAGE ((const uint8_t *)L(0x5b00u, 0x6900u))
+/* The menu occupies 3472 bytes. Keep its four shared tile strips and
+ * the current value in the tail of the same 4864-byte page buffer. */
+#define VALUE_BASE (canvas + PREFIX_SIZE)
+#define VALUE_STRIP (VALUE_BASE + 4 * 192)
 static uint8_t has_words(void) {
     return options.association == WORDS || options.association >= OBJECT_WORD;
 }
 
-/* Index into the 47 illustrations in bank 9. Rows 3 and 5 reflect the
+/* Index into the 47 settings illustrations. Rows 3 and 5 reflect the
  * effective rules: solo cannot change them, and 15 needs a wild card. */
 static uint8_t option_picture(uint8_t row) {
     switch (row) {
@@ -91,25 +94,24 @@ static uint8_t option_picture(uint8_t row) {
 }
 
 static void option_row(uint8_t row) {
-    uint16_t offset = (uint16_t)option_picture(row) * 192;
-    SWITCH_ROM(9);
-    set_bkg_data(VALUE_TILE + 12 * row, 12, (const uint8_t *)(0x4c80u + offset));
+    SWITCH_ROM(VALUES_BANK);
+    picture(VALUES, 1 + option_picture(row), VALUE_STRIP);
+    set_bkg_data(VALUE_TILE + 12 * row, 12, VALUE_STRIP);
     if (row == 2) {
         uint8_t name = options.players < GOOFY ? english : options.players;
-        set_bkg_data(138, 18, (const uint8_t *)(0x7510u + 288u * name));
+        SWITCH_ROM(OPPONENTS_BANK);
+        set_bkg_data(138, 18, OPPONENTS + 288u * name);
     }
     if (row)
         return;
 
-    /* Only offer the reading switch on decks with text. The original
-     * label is still in the name table saved on the settings page. */
+    /* Only offer the reading switch on decks with text. */
+    SWITCH_ROM(READING_BANK);
     if (has_words()) {
-        set_bkg_data(156, 16, (const uint8_t *)(strict_words ? 0x7400u : 0x7300u));
-        set_bkg_tiles(2, 4, 8, 2, (const uint8_t *)0x7500);
+        set_bkg_data(156, 16, READING + (strict_words ? 256u : 0u));
+        set_bkg_tiles(2, 4, 8, 2, READING + 512);
     } else {
-        SWITCH_ROM(10);
-        set_bkg_tiles(2, 4, 8, 1, SETTINGS_PAGE + 82);
-        set_bkg_tiles(2, 5, 8, 1, SETTINGS_PAGE + 102);
+        set_bkg_tiles(2, 4, 8, 2, READING + 528 + english * 16u);
     }
 }
 
@@ -142,6 +144,53 @@ static void watch_buttons(uint8_t allowed) {
     watch_mask = allowed;
 }
 
+/* The LCD is off between setup_screen() and present(). During that
+ * interval the CPU owns both VRAM banks, so the complete page needs
+ * no per-byte STAT checks. Signed tile indices wrap at pattern 128.
+ * The two map planes start at canvas[0] and canvas[360]. Only 20 of
+ * the 32 columns of a hardware row are visible. */
+static void upload_page(uint8_t patterns_after_wrap) __naked {
+    patterns_after_wrap;
+    __asm
+        ld c, a
+        ld hl, #(_canvas + 720)
+        ld de, #0x9000
+        ld b, #128
+        call 1$
+        ld de, #0x8800
+        ld b, c
+    1$:
+        .rept 16
+            ld a, (hl+)
+            ld (de), a
+            inc de
+        .endm
+        dec b
+        jr nz, 1$
+        ret
+    __endasm;
+}
+
+static void page_map(const uint8_t *src) {
+    uint8_t *row = (uint8_t *)0x9800;
+    for (uint8_t y = 0; y < 18; ++y) {
+        memcpy(row, src, 20);
+        row += 32;
+        src += 20;
+    }
+}
+
+static void full_page(uint8_t high_tiles) {
+    setup_screen(0);
+    upload_page(high_tiles);
+    page_map(canvas);
+    if (color) {
+        VBK_REG = 1;
+        page_map(canvas + 360);
+        VBK_REG = 0;
+    }
+}
+
 /* On DOS the title and the group photo each play one cue. The setup
  * screen is quiet, even if the player leaves either cue halfway through.
  * Keep this boundary here so the guide and the pause exit behave alike.
@@ -165,20 +214,18 @@ static void settings(void) {
     if (scene == COVER || scene == GUIDE)
         watch_buttons(J_A | J_START | J_B);
     scene = SETTINGS;
-    setup_screen(0);
-    SWITCH_ROM(10);
-    set_bkg_data(0, 138, SETTINGS_PAGE + 720);
-    set_bkg_tiles(0, 0, 20, 18, SETTINGS_PAGE);
+    SWITCH_ROM(PAGES_BANK);
+    picture(PAGES, 4 + english, canvas);
+    SWITCH_ROM(VALUES_BANK);
+    picture(VALUES, 0, VALUE_BASE);
+    full_page(10); /* 138 patterns plus the variable labels and values. */
     if (color) {
-        VBK_REG = 1;
-        set_bkg_tiles(0, 0, 20, 18, SETTINGS_PAGE + 360);
-        VBK_REG = 0;
         set_sprite_palette(1, 1, glove);
         set_bkg_palette(5, 1, sample);
     }
     /* A preview borrows sprite VRAM. Reload the markers on every visit. */
-    SWITCH_ROM(6);
-    set_sprite_data(HAND, 4, (const uint8_t *)(0x7400u + (sizeof(alphabet) - 1u) * 16u));
+    SWITCH_ROM(GLOVE_BANK);
+    set_sprite_data(HAND, 4, GLOVE);
     set_sprite_data(1, 1, arrows);
     set_sprite_data(6, 1, arrows + 16);
     for (uint8_t i = 0; i < 7; i++)
@@ -187,20 +234,18 @@ static void settings(void) {
     present();
 }
 
-/* One complete pre-typeset page fits in a 0x1300-byte slot. Loading
- * 256 patterns with GBDK means passing a count of zero. The map uses
- * the signed BG address mode, leaving sprite tiles at 8000 untouched. */
-static void paper(uint8_t bank, uint8_t slot) {
-    setup_screen(0);
-    SWITCH_ROM(bank);
-    const uint8_t *map = (const uint8_t *)(0x4000u + 0x1300u * slot);
-    set_bkg_data(0, 0, map + 720);
-    set_bkg_tiles(0, 0, 20, 18, map);
-    if (color) {
-        VBK_REG = 1;
-        set_bkg_tiles(0, 0, 20, 18, map + 360);
-        VBK_REG = 0;
+/* Decode while the previous screen is still visible. All pages share
+ * a 20x18 map, a matching CGB attribute plane and 256 tile slots.
+ * The final 48 bytes of each 4864-byte slot are padding. */
+static void paper(uint8_t guide, uint8_t slot) {
+    if (guide) {
+        SWITCH_ROM(LESSONS_BANK);
+        picture(LESSONS, 3 * english + slot, canvas);
+    } else {
+        SWITCH_ROM(PAGES_BANK);
+        picture(PAGES, slot, canvas);
     }
+    full_page(128);
     present();
 }
 
@@ -214,7 +259,7 @@ static void cover(void) {
      * can slip through just before the new downbeat on CGB. */
     quiet();
     scene = COVER;
-    paper(11, english);
+    paper(0, 2 + english);
     trigger(TITLE_MUSIC);
     scene_start = now();
 }
@@ -223,7 +268,7 @@ static void lesson(uint8_t n) {
     watch_buttons(J_B | J_A | J_START);
     scene = GUIDE;
     leaf = n;
-    paper(12 + english, n);
+    paper(1, n);
 }
 
 /* A photograph can use 192 patterns and the alphabet takes another 56.
@@ -250,8 +295,8 @@ static uint8_t object;
 static void load_badges(void) {
     static const palette_color_t colors[] = {RGB(0, 0, 0), RGB(31, 31, 30), RGB(31, 25, 4),
                                              RGB(1, 2, 4)};
-    SWITCH_ROM(14);
-    set_sprite_data(1, 56, (const uint8_t *)0x5c80u);
+    SWITCH_ROM(BADGES_BANK);
+    set_sprite_data(1, 56, BADGES);
     if (color)
         set_sprite_palette(2, 1, colors);
     OBP1_REG = 0xd0; /* White keys, light grey symbols, black lettering. */
@@ -295,7 +340,7 @@ static void credits(void) {
 static void intro_logo(uint8_t n) {
     scene = LOGO;
     logo_index = n;
-    paper(15, n);
+    paper(0, n);
     scene_start = now();
 }
 
@@ -360,8 +405,8 @@ static void pause_game(uint8_t lost) {
          * the action that actually ends the deal. The first 80 tiles
          * belong to Mickey's speech balloon, the alphabet starts at 200. */
         badge(B_CAP, 6, 116);
-        SWITCH_ROM(9);
-        paint(3, 14, 4, 3, 80, (const uint8_t *)0x7b00u);
+        SWITCH_ROM(SIGN_BANK);
+        paint(3, 14, 4, 3, 80, SIGN);
         put(8, 15, 12, L("IR AL MEN%", "MAIN MENU"));
     }
     present();
@@ -592,8 +637,8 @@ static void configure(void) {
             rotate(&options.clock, 16);
         break;
     case 6:
-        /* Restart the same phrase on every change. Merely moving the
-         * hand here must not restart a song already in progress. */
+        /* Switching sound back on previews the title immediately.
+         * Moving the glove over this row must leave the song alone. */
         rotate(&sound_mode, SOUND_MODES);
         trigger(TITLE_MUSIC);
         break;
@@ -614,8 +659,8 @@ static void configure(void) {
 static void update(uint16_t t) {
     uint16_t elapsed = t - scene_start;
     uint8_t ok = pressed & (J_A | J_START);
-    /* The page flip must fit in this VBlank even when TIM also feeds
-     * the DAC. The solo clock can wait for the next board refresh. */
+    /* The page flip must fit in this VBlank even when TIM dispatches
+     * an audio event. The solo clock can wait for the next board refresh. */
     if (scene == PEEK && (uint8_t)(sys_time - peek_start) >= (options.size ? 119 : 179)) {
         watch_buttons(J_START);
         scene = PLAY;
@@ -657,7 +702,7 @@ static void update(uint16_t t) {
             credits();
         else if (pressed & (J_LEFT | J_RIGHT)) {
             english ^= 1;
-            paper(11, english);
+            paper(0, 2 + english);
             scene_start = now();
         } else if (pressed & J_B)
             lesson(0);
@@ -665,7 +710,7 @@ static void update(uint16_t t) {
     case GUIDE:
         if (pressed & J_B) {
             scene = COVER;
-            paper(11, english);
+            paper(0, 2 + english);
             scene_start = now();
         } else if (leaf && (pressed & J_LEFT))
             lesson(leaf - 1);

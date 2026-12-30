@@ -6,7 +6,7 @@
  * Keep the shuffle, the card tables and the AI together, so no loop
  * over a deck switches banks. Native test builds ignore placement. */
 #ifdef __SDCC
-#pragma bank 10
+#pragma bank 1
 #endif
 #include "memory.h"
 #include <string.h>

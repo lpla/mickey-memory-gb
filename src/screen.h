@@ -3,9 +3,12 @@
    double-speed mode, scrolling or extra CGB VRAM bank is necessary. */
 static const uint8_t card_width[] = {4, 3, 3}, card_height[] = {6, 4, 3};
 static const uint8_t margin[] = {0, 0, 1}, stride[] = {5, 4, 3};
-static const uint16_t text_start[] = {0, 6528, 12240};
+static const uint8_t card_bank[] = {CARDS_8_BANK, CARDS_15_BANK, CARDS_24_BANK};
+static const uint8_t *const faces[] = {CARDS_8, CARDS_15, CARDS_24};
+static const uint8_t word_bank[] = {WORDS_8_BANK, WORDS_15_BANK, WORDS_24_BANK};
+static const uint8_t *const papers[] = {WORDS_8, WORDS_15, WORDS_24};
 static uint8_t font_start;
-#define BOARD_FONT ((const uint8_t *)L(0x4600u, 0x4fc0u))
+#define BOARD_FONT (SPECIAL + L(0x600u, 0xfc0u))
 /* Pixel index 0 is the felt only in board palette 0. Clearing just
  * the tile number on CGB leaves a mosaic of the former card palettes.
  * The window layer is never displayed. Normally both map selectors
@@ -126,13 +129,18 @@ static void setup_screen(uint8_t board) {
                                                RGB(31, 31, 30)};
         set_bkg_palette(7, 1, stop);
     }
+    /* Full pages replace both maps and all visible patterns below.
+     * Loading a font and clearing those same cells would lengthen
+     * the blank frame without contributing a single pixel. */
+    if (scene == COVER || scene == LOGO || scene == GUIDE || scene == SETTINGS)
+        return;
     font_start = board ? 216 : 200;
-    SWITCH_ROM(4);
     if (board) {
-        SWITCH_ROM(14);
+        SWITCH_ROM(SPECIAL_BANK);
         set_bkg_data(font_start, 40, BOARD_FONT);
     } else {
-        set_bkg_data(font_start, sizeof(alphabet) - 1, (const uint8_t *)(0x4000 + 390 * 17));
+        SWITCH_ROM(TYPE_BANK);
+        set_bkg_data(font_start, sizeof(alphabet) - 1, TYPE);
     }
     fill_bkg_rect(0, 0, 20, 18, font_start);
     if (color) {
@@ -221,8 +229,7 @@ static uint8_t face_slot(uint8_t i) {
 static void card(uint8_t i, uint8_t peek) {
     const Card *c = &table.cards[i];
     uint8_t x = card_x(i), y = card_y(i), s = options.size, w = card_width[s], h = card_height[s];
-    uint8_t id, hidden = c->state == HIDDEN && !peek, bank = s + 1;
-    uint16_t offset;
+    uint8_t hidden = c->state == HIDDEN && !peek;
     if (c->state == TAKEN) {
         erase(x, y, w, h);
         return;
@@ -230,46 +237,28 @@ static void card(uint8_t i, uint8_t peek) {
     if (!peek && i == table.automatic && scene == READ)
         hidden = 1;
     uint8_t tile = peek ? i * w * h : hidden ? 0 : face_slot(i);
-    if (hidden || c->kind != ORDINARY)
-        id = table.pool * 4 + (hidden ? 0 : c->kind);
-    else
-        id = c->deck * table.pool + c->id;
-    offset = (uint16_t)id * w * h * 17;
+    uint8_t id = c->id + (c->deck >= OBJECT ? table.pool : 0);
+    const uint8_t *art;
     if (!hidden && c->kind != ORDINARY) {
-        /* The words on a Lucky Card and a Bomb are part of the picture. */
+        /* Lucky cards and bombs include lettering in both languages. */
         static const uint16_t special_start[] = {0, 816, 1224};
-        bank = 14;
-        offset = L(0, 0x9c0u) + special_start[s] + (c->kind - 1) * w * h * 17;
-    } else if (!hidden && (c->deck == NAME || c->deck == TEXT_CARD)) {
-        /* Use the picture side for the one permitted preview. Flips still
-         * show the real word. Strict reading preserves both word faces. */
-        if (peek && !strict_words) {
-            uint8_t face = c->id + (c->deck == TEXT_CARD ? 2 * table.pool : 0);
-            SWITCH_ROM(bank);
-            paint(x, y, w, h, tile, (const uint8_t *)(0x4000u + (uint16_t)face * w * h * 17));
-            return;
-        }
-        /* Redrawn words preserve every letter. The original 40x41 bitmap
-           letters would otherwise be less than two pixels high. */
-        id = c->id + (c->deck == TEXT_CARD ? table.pool : 0);
-        offset = text_start[s] + (uint16_t)id * w * h * 17;
-        bank = L(5, 8) + (offset >> 14);
-        offset &= 0x3fff;
-        /* One label may cross the bank boundary. Stream through a small
-           buffer only in this case. All other cards upload straight to VRAM. */
-        if (offset + w * h * 17u > 16384u) {
-            static uint8_t cross[408];
-            uint16_t n = w * h * 17u, first = 16384 - offset;
-            SWITCH_ROM(bank);
-            memcpy(cross, (void *)(0x4000 + offset), first);
-            SWITCH_ROM(bank + 1);
-            memcpy(cross + first, (void *)0x4000, n - first);
-            paint(x, y, w, h, tile, cross);
-            return;
-        }
+        SWITCH_ROM(SPECIAL_BANK);
+        art = SPECIAL + L(0, 0x9c0u) + special_start[s] + (c->kind - 1) * w * h * 17;
+    } else if (!hidden && (c->deck == NAME || c->deck == TEXT_CARD) && (!peek || strict_words)) {
+        /* Entry 0 is the dictionary loaded at the start of this deal.
+         * All Spanish names and objects precede the English set. */
+        SWITCH_ROM(word_bank[s]);
+        picture(papers[s], 1 + id + L(0, 2 * table.pool), canvas + PREFIX_SIZE);
+        art = canvas + PREFIX_SIZE;
+    } else {
+        /* The normal peek uses the matching illustration for a word.
+         * Every deck ends with one shared card back. */
+        SWITCH_ROM(card_bank[s]);
+        if (hidden)
+            id = 2 * table.pool;
+        art = faces[s] + (uint16_t)id * w * h * 17;
     }
-    SWITCH_ROM(bank);
-    paint(x, y, w, h, tile, (const uint8_t *)(0x4000 + offset));
+    paint(x, y, w, h, tile, art);
 }
 
 static const char *description(uint8_t i) {
@@ -292,21 +281,21 @@ static void example(uint8_t right, uint8_t slot) {
     const Card *c = slot == EMPTY ? NULL : &table.cards[slot];
     const uint8_t *picture;
     if (!c || (strict_words && !c->kind && (c->deck == NAME || c->deck == TEXT_CARD))) {
-        SWITCH_ROM(14);
-        picture = (const uint8_t *)(c ? 0x6099u : 0x6000u);
+        SWITCH_ROM(EMPTY_FACE_BANK);
+        picture = EMPTY_FACE + (c ? 153u : 0);
     } else if (c->kind) {
-        SWITCH_ROM(14);
-        picture = (const uint8_t *)(L(0x4000u, 0x49c0u) + 1224 + (c->kind - 1) * 153u);
+        SWITCH_ROM(SPECIAL_BANK);
+        picture = SPECIAL + L(0, 0x9c0u) + 1224 + (c->kind - 1) * 153u;
     } else if (options.size == 2) {
-        uint8_t id = c->id + (c->deck >= OBJECT ? 48 : 0);
-        SWITCH_ROM(3);
-        picture = (const uint8_t *)(0x4000u + id * 153u);
+        uint8_t id = c->id + (c->deck >= OBJECT ? 24 : 0);
+        SWITCH_ROM(CARDS_24_BANK);
+        picture = CARDS_24 + id * 153u;
     } else {
-        /* Miniatures in bank 14 are in deck order, first the two
+        /* Miniatures are in deck order, first the two
          * sets of eight, then the two sets of fourteen. */
         uint8_t id = c->id + (options.size ? 16 : 0) + (c->deck >= OBJECT ? table.pool : 0);
-        SWITCH_ROM(14);
-        picture = (const uint8_t *)(0x6200u + id * 153u);
+        SWITCH_ROM(MINIATURES_BANK);
+        picture = MINIATURES + id * 153u;
     }
     paint(right ? 17 : 0, 13, 3, 3, right ? 105 : 96, picture);
 }
@@ -328,11 +317,11 @@ static void caption(uint8_t row, const char *label) {
 enum { PEEK_EYE = 216 + 22 };
 static const uint8_t eye_tiles[] = {PEEK_EYE, PEEK_EYE + 1u, PEEK_EYE + 2u, PEEK_EYE + 3u};
 
-/* Bank 14, from command_atlas() in tools/pictures.py. Each board
+/* Generated by command_atlas() in tools/pictures.py. Each board
  * diagram occupies six tiles. Only the diagram for this deal enters
  * VRAM, followed by the shared icons, the accent and the alphabet.
  * The maps select these resident tiles as the turn changes. */
-#define BOARD_DIAGRAMS ((const uint8_t *)0x5380u)
+#define BOARD_DIAGRAMS COMMANDS
 #define CONTROL_TILES (BOARD_DIAGRAMS + 3 * 6 * 16)
 #define CONTROL_MAPS (CONTROL_TILES + 96 * 16)
 #define SEAT_MAPS (CONTROL_MAPS + 8 * 40)
@@ -351,8 +340,8 @@ static void scoreboard(void) {
         clock_text(15, 12, options.players ? seconds : solo_seconds);
     }
     if (scene == PEEK) {
-        SWITCH_ROM(14);
-        set_bkg_data(PEEK_EYE, 4, (const uint8_t *)0x6180u);
+        SWITCH_ROM(EYE_BANK);
+        set_bkg_data(PEEK_EYE, 4, EYE);
         set_win_tiles(9, 13, 2, 2, eye_tiles);
         centered(16, L("MIRA LAS CARTAS", "REMEMBER THE CARDS"));
         return;
@@ -362,7 +351,7 @@ static void scoreboard(void) {
     caption(13, table.first != EMPTY ? description(table.first) : "");
     caption(15, table.second != EMPTY ? description(table.second) : "");
     uint8_t index = scene == READ ? table.event + 1 : cpu ? 2 : table.peek[turn] ? 0 : 1;
-    SWITCH_ROM(14);
+    SWITCH_ROM(COMMANDS_BANK);
     if (options.players && table.first == EMPTY) {
         uint8_t pair = 2 * (options.players - 1) + turn;
         set_bkg_tiles(5, 13, 10, 2, SEAT_MAPS + pair * 20u);
@@ -403,13 +392,20 @@ static void draw_board(uint8_t peek) {
         LCDC_REG |= LCDCF_WIN9C00;
         fill_win_rect(0, 0, 20, 18, font_start);
         colorize(0, 0, 20, 12, 0);
-    } else
+    } else {
+        if (options.association == WORDS || options.association >= OBJECT_WORD) {
+            /* The pause and timeout panels also borrow the buffer.
+             * Restore the dictionary before drawing any face-up cards. */
+            SWITCH_ROM(word_bank[options.size]);
+            picture(papers[options.size], 0, canvas);
+        }
         setup_screen(1);
+    }
     for (uint8_t i = 0; i < table.count; i++)
         card(i, peek);
     colorize(0, 12, 20, 6, 2);
     if (!peek) {
-        SWITCH_ROM(14);
+        SWITCH_ROM(COMMANDS_BANK);
         set_bkg_data(114, 6, BOARD_DIAGRAMS + options.size * 96u);
         set_bkg_data(120, 96, CONTROL_TILES);
         colorize(0, 16, 20, 2, 4);
@@ -432,27 +428,27 @@ static void close_peek(void) {
     /* The normal card map survived the reveal. Only restore the cursor
      * and the part of the command atlas that overlaps the other page. */
     set_sprite_data(0, 1, corner);
-    SWITCH_ROM(14);
+    SWITCH_ROM(COMMANDS_BANK);
     set_bkg_data(128, 88, CONTROL_TILES + 8 * 16);
+    SWITCH_ROM(SPECIAL_BANK);
     set_bkg_data(PEEK_EYE, 4, BOARD_FONT + (PEEK_EYE - 216) * 16);
     scoreboard();
     focus();
 }
 
-/* Full group photograph. Each frame is only a list of changed 8x8 cells.
- * Fetch the compact list once from
- * bank 6, then reuse the pattern dictionary in 7 for the whole frame.
- * Streaming only differences keeps the ending inside the original single animation bank. */
+/* Each frame is a list of changed 8x8 cells. Copy the list to WRAM
+ * once, then read all the new patterns with one bank switch. */
 static uint8_t next_frame, colors_on_screen[192];
 static const uint8_t *changes;
 static uint8_t updates[3 * 96];
 static void group_photo(void) {
-    const uint8_t *picture = (const uint8_t *)(0x4000 + 198u * 17u);
+    SWITCH_ROM(PHOTO_BANK);
+    const uint8_t *picture = PHOTO;
     paint(2, 0, 16, 12, 0, picture);
     if (color)
         memcpy(colors_on_screen, picture + 192u * 16u, 192);
     next_frame = 1;
-    changes = (const uint8_t *)CHANGES;
+    changes = CHANGES;
 }
 
 static void animate_group(uint16_t elapsed) {
@@ -461,11 +457,11 @@ static void animate_group(uint16_t elapsed) {
     if (next_frame > FINAL_STEPS || elapsed < 20u * next_frame)
         return;
     ++next_frame;
-    SWITCH_ROM(6);
+    SWITCH_ROM(CHANGES_BANK);
     count = *changes++;
     memcpy(updates, changes, 3u * count);
     changes += 3u * count;
-    SWITCH_ROM(7);
+    SWITCH_ROM(PATTERNS_BANK);
     item = updates;
     for (i = 0; i < count; ++i) {
         cell = *item++;

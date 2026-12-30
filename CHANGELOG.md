@@ -2,6 +2,13 @@
 
 [How to play](README.md#play) · [Card layout](docs/engine.md#fitting-the-lettering-on-a-card)
 
+## Unreleased · 128 KiB cartridge experiment
+
+- Choose sound on or off. The title, finale and every card effect use the handheld sound generators. The sound setting still previews the title when enabled.
+- Preserve repeated attacks, rotate the extra title harmonies on the wave channel and spread simultaneous drum hits across one driver tick.
+- Store pictures, words and menu graphics in eight ROM banks with lossless compression. The deck sizes, rules, timing targets and two languages are unchanged.
+- Build with `make` and inspect `build/banks.txt` for space in each switchable bank. No cartridge RAM or battery is required.
+
 ## v1.1.0 · Play by pictures
 
 - The settings show the pairing, layout, players and special cards as pictures. A car stands for objects. The guide opens with **B** at the title.

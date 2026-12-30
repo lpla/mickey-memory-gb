@@ -1,6 +1,6 @@
 # From a button press to a pair
 
-[Back to the game](../README.md) · [Card data](#find-a-picture) · [Sound](#two-clocks-and-two-music-readers) · [First change](#try-a-small-change)
+[Back to the game](../README.md) · [Card data](#find-a-picture) · [Sound](#one-clock-for-seven-cues) · [First change](#try-a-small-change)
 
 The rules fit in one portable C file. The Game Boy code has two jobs that the rules never see. It decides when an input can count, then it makes the result visible and audible. This split lets you change how a card turns without changing who gets the points.
 
@@ -30,23 +30,24 @@ The three sizes use 8, 14 and 24 possible ordinary identities respectively. A 15
 
 ## Find a picture
 
-[The packer](../tools/cartridge.py) builds a 64-bank ROM. Bank 0 is always visible. Selecting a different 16 KiB bank changes the bytes visible at `$4000–$7FFF`.
+[The packer](../tools/cartridge.py) builds eight banks of 16 KiB. Bank zero stays visible at `$0000–$3FFF`. The current switchable bank appears at `$4000–$7FFF`. A tile edit can move a whole block, so read `build/banks.txt` after building. The compiler reads the same addresses from `build/layout.h`.
 
-| Banks | Code, generated data and [native assets](../native) | Reader |
+| Look up this block | What lives there | Code that reads it |
 | --- | --- | --- |
-| 0 | Main loop, audio interrupt and bank switching | [main.c](../src/main.c), [audio.h](../src/audio.h) and [screen.h](../src/screen.h) |
-| 1–3 | `cards-8`, `cards-15`, `cards-24` | `card()` and `paint()` |
-| 4 | `portraits`, including the type and menu artwork | `setup_screen()`, `balloon()` |
-| 5–6, 8–9 | Word cards from [words.tsv](../native/words.tsv), plus end animation changes and the glove in 6 | `card()` |
-| 7 | Songs, Spanish dialogue and the final pattern dictionary | `start_native()`, `balloon()`, `animate_group()` |
-| 9, 10 | Settings patches and STOP in 9. Rule code, English dialogue and settings maps in 10 | `option_row()`, `settings()`, [memory.c](../src/memory.c) |
-| 11–13 | Title and the illustrated guide | `paper()` |
-| 14 | Special cards, board fonts, command and seat maps, badges and small-deck illustrations | `scoreboard()`, `example()`, `badge()` |
-| 15 | Opening logos | `intro_logo()` |
-| 16–37, 38–59 | `pcm-ending`, `pcm-title` | `next_block()` |
-| 60–63 | `effects` | `trigger()` and `next_block()` |
+| Fixed bank | Main loop, audio interrupt, display and decoder | [main.c](../src/main.c), [audio.h](../src/audio.h), [screen.h](../src/screen.h), [unpack.h](../src/unpack.h) |
+| First 2 KiB of bank 1 | Shuffle, matching, settlement and computer turns | [memory.c](../src/memory.c) |
+| `CARDS_8`, `CARDS_15`, `CARDS_24` | Portraits, objects and one back per size | `card()`, `example()` |
+| `WORDS_8`, `WORDS_15`, `WORDS_24` | Both languages of the paper deck | `draw_board()`, `card()` |
+| `PAGES`, `LESSONS`, `VALUES` | Logos, covers, menus, help pages and individual settings | `paper()`, `settings()`, `option_row()` |
+| `SPECIAL`, `COMMANDS`, `MINIATURES` | Special cards, board fonts, control strip and picture hints | `scoreboard()`, `example()` |
+| `BALLOONS`, `PHOTO`, `CHANGES`, `PATTERNS` | Six speech panels, the ending photo, changes by frame and 287 shared patterns | `balloon()`, `group_photo()`, `animate_group()` |
+| `CUE_0` through `CUE_6` | Sound register changes and delays | `trigger()`, `play_event()` |
 
-For an ordinary portrait, the artwork index is `deck × pool + id`. On the small board, a card is 4 × 6 tiles. Each picture occupies 24 × 17 = 408 bytes. The first 384 bytes are 24 Game Boy tiles, followed by 24 colour attributes. To find the second portrait, start at byte 408 of `cards-8.bin`. Within each tile the low and high bitplanes alternate by row. Bit 7 is the leftmost pixel. Word cards use a different lookup to keep the letters readable. A word can cross a bank boundary.
+On eight cards, each large face is 4 × 6 tiles. Its first 384 bytes hold 24 tiles, then 24 bytes give their colour attributes. To find the second portrait, start at byte 408 of `cards-8.bin`. The low and high bitplanes alternate by row. Bit 7 is the leftmost pixel. In the source files the four rows are portrait, name, object and label. The ROM keeps the portrait and object rows and a common back. The two word rows come from the typesetter. A localized special card comes from `SPECIAL`.
+
+**Random access to words.** [The encoder](../tools/codec.py) builds a small dictionary of representative cards. At the start of a deal with words, `draw_board()` expands the dictionary into the first 3,600 bytes of a 4,864-byte buffer. Entry zero in the directory contains that dictionary. Entry one is the first Spanish name. Skip two pools to reach the English set. Each card expands independently after the dictionary, using at most 408 more bytes. A pause borrows the same buffer for a speech panel. Resuming must rebuild the dictionary before revealing an open word.
+
+**Why compression does not change the art.** A stream contains literal bytes and backwards references. Every emitted stream is decoded and checked byte for byte before the build proceeds. The SM83 implementation uses the same format. For a page, the first 720 decoded bytes are two 20 × 18 maps, one for tile indices and one for colour. Decode while the previous screen is visible. With the LCD off, copy the first 128 patterns to `$9000` and the rest to `$8800` because the tile index is signed. The settings page supplies 138 patterns and fills the remaining slots with player labels and option illustrations. During play the LCD stays on and the normal GBDK routines wait for VRAM access.
 
 **Why the whole board can appear at once.** The largest preview needs 24 × 9 = 216 tiles. The last 40 carry the board alphabet. [`draw_board()` and `close_peek()`](../src/screen.h) use the other background map and switch tile addressing. This preserves the ordinary card faces while the preview borrows space from the cursor and control strip. On colour hardware, clear the attribute at the same time as the tile number.
 
@@ -58,7 +59,7 @@ In the DOS archives, directory 2 is the 8-card board, directory 1 is the 15-card
 
 Look up object 4 in [words.tsv](../native/words.tsv). The player should see **Peonza / Top**, **Barco / Boat** or **Escalera / Ladder** depending on the board. Using the first eight entries of the largest list would award points for matching a drawing of a top to the word LADDER. A test of the game rules alone would pass because both IDs are 4.
 
-[decks.py](../tools/decks.py) derives the paper letters and the C strings from that single table. `description()` indexes a block of 70 captions per language. The first 24 are characters, followed by 8, 14 and 24 objects. Each picture in the small panel comes from the same size as the current board. The two smaller deals need 44 miniatures, each containing nine patterns and nine attributes. At 153 bytes each they cost 6,732 bytes in bank 14. The largest deal reuses the faces in bank 3.
+[decks.py](../tools/decks.py) derives the paper letters and the C strings from that single table. `description()` indexes a block of 70 captions per language. The first 24 are characters, followed by 8, 14 and 24 objects. Each picture in the small panel comes from the same size as the current board. The two smaller deals need 44 miniatures, each containing nine patterns and nine attributes. At 153 bytes each they cost 6,732 bytes in `MINIATURES`. The largest deal reuses the faces in `CARDS_24`.
 
 ### Fitting the lettering on a card
 
@@ -109,16 +110,32 @@ To check the cursor, start with 24 cards and move to an interior square. The bot
 
 During a preview, 216 card tiles plus 40 font tiles fill the entire background pattern space. The score, clock and both preview captions never spell V, W, X or Y. With the normal captions hidden, the eye borrows their four slots (238–241). `close_peek()` restores them from the active language before drawing the previously open card's name. If you translate a preview caption, check its glyph indices, including accent substitutions. A regression test can compare the 640 font bytes at `$8D80` before and after B.
 
-Bank 10 starts with a 3 KiB reservation for the four public rule actions. A call saves the current bank, enters the rules and restores the bank on return. Keeping the shuffle loop, its tables and the computer's memory together avoids a bank switch per card. The audio interrupt can borrow the same window and restores the foreground bank even during a shuffle. The packer checks the reserved boundaries before inserting the graphics.
+Bank 1 starts with a 2 KiB reservation for the four public rule actions. A call saves the current bank, enters the rules and restores the bank on return. Keeping the shuffle loop, its tables and the computer's memory together avoids a bank switch per card. The audio interrupt can borrow the same window and restores the foreground bank even during a shuffle. The packer checks the reserved boundaries before inserting the graphics.
 
 
-## Two clocks and two music readers
+## One clock for seven cues
 
-[`tick()`](../src/audio.h) runs 512 times per second. It adds 60 to an eight-bit accumulator. Each overflow advances the game by one tick, giving 512 × 60 / 256 = 120 ticks per second. Muting the audio must leave this clock running. The foreground draws once per vertical blank. Unsigned subtraction keeps a short elapsed interval valid across a 16-bit wrap.
+[`tick()`](../src/audio.h) runs 512 times per second. It adds 60 to an eight-bit accumulator. Each overflow advances the game by one tick, giving 512 × 60 / 256 = 120 ticks per second. Muting the audio leaves this clock and the input latch running. The foreground draws once per vertical blank. Unsigned subtraction keeps a short elapsed interval valid across a 16-bit wrap.
 
-- **Game Boy.** [`native_tick()`](../src/native.h) reads six-byte rows in bank 7. A little-endian tick is followed by three pitch indices and a percussion event. Sustained notes keep their envelopes. The wave channel needs its triangle restored after a PCM effect.
-- **PCM.** A packet holds 16 bytes of wave data, one flag byte and six bytes for the pulse and noise registers. Its 32 samples last one interrupt. 712 packets fit in a bank with eight bytes left over. The reader switches banks at `$7FF8`. Effects have 16-byte blocks and switch at `$8000`.
-- **Shared bank window.** An interrupt borrows the window, reads a packet and restores `CURRENT_BANK`. Changing the foreground bank variable inside the interrupt could make a picture upload continue in the middle of a song.
+The [source table](../native/cues.tsv) records changes from the Spanish DOS AdLib driver. The tracing points are E:183D (request a cue) and E:1842 (advance the driver). For each tick, apply writes to ports 388h and 389h in order. Preserve every rising key edge, even if a key was released and pressed again at the same pitch within that tick. Only changes appear in the table. The last row gives the duration.
+
+| Cue | Ticks at 120 Hz | Use |
+| --- | ---: | --- |
+| 0 | 114 | Turn a card. Two slides start two ticks apart. |
+| 1 | 227 | Three sweeps in the driver. No caller was found in the game. |
+| 2 | 80 | Miss, explosion or timeout |
+| 3 | 76 | Match or lucky turn. Three swells share a sustained pitch. |
+| 4 | 420 | The one-time peek. A subsequent sound can take over. |
+| 5 | 3,570 | Group photo |
+| 6 | 3,515 | Title or explicit sound preview |
+
+The six voice columns hold the AdLib block and F-number. Zero denotes a rest. `attack` and `rhythm` are one-tick bit masks. The two level columns preserve the attenuation of the effects. [The arranger](../tools/score.py) converts these values to register periods separately for the pulse and wave oscillators. When two identical notes are separated by a key edge, the next note needs an attack. When a pitch moves during a slide it must keep its phase.
+
+The first pulse follows the melody. The second follows the lowest accompanying voice. On the title up to four other notes compete for the wave channel. Give new entries one tick each, then rotate sustained parts every three ticks. The last part of a six-voice chord can therefore enter 25 ms late. The ending needs just three pitches. A change to the allocator fails the build if a part gets no turn. A wave attack is articulated by lowering the preceding note briefly. The period changes without restarting the active channel.
+
+Each stream fits in one bank. An event starts with four channel flags. For a pulse, send the period and read an envelope only when the high byte requests a trigger. The wave period carries its volume in bits 5 and 6 of the high byte. The fourth flag provides a percussion mask. Send one set bit to the noise generator per timer interrupt, shortest transient first. The largest cluster uses four interrupts, well within one 120 Hz tick. The last byte gives the delay to the next event. A zero delay ends the stream.
+
+Only `trigger()` writes wave RAM. One 16-byte waveform describes a repeating cycle. The effects have stronger upper harmonics than the sustained music part. Stop the previous fetch before changing the waveform and restore DAC power immediately. On DMG, writing while CH3 is running can address the wrong byte. The timer only writes sound registers and borrows the switchable window on event ticks. Restoring `CURRENT_BANK` before returning is essential if a tile transfer or decompression was interrupted.
 
 ### What should stop a song?
 
@@ -126,14 +143,14 @@ Follow `cover()`, `settings()` and `result()` in [main.c](../src/main.c). In the
 
 The handheld shows the two replay buttons with the photo. The picture, its animation and the audio have separate lifetimes.
 
-- The title uses 3,600 game ticks. Waiting for the final audio packet would make the muted title disappear at once. The guide and credits can be read at the player's pace.
-- `quiet()` publishes the silent track before disabling the four sound channels. Call it when entering setup, whichever screen led there. Changing the sound row can explicitly request a new preview.
+- The title uses 3,600 game ticks. Waiting for the final audio event would make the muted title disappear at once. The guide and credits can be read at the player's pace.
+- `quiet()` publishes the silent track before stopping the oscillators. Keeping the DACs biased reduces clicks. A second stop while silent writes no sound registers. Call it when entering setup, whichever screen led there. Changing the sound row can explicitly request a new preview.
 - `animate_group()` applies 59 sets of changes to the first image, one every 20 ticks. While tiles are being copied, the timer watches A, B and Start. A quick tap can begin and end before the main loop polls again. A held key must still count only once.
 
-To check a change, leave the title untouched, skip it on a second run, then finish a deal. Use B once while the cast moves and once after it stops. Repeat in both music modes and with sound off. Check the first silent screen as well as the first audible note.
+To check a change, leave the title untouched, skip it on a second run, then finish a deal. Use B once while the cast moves and once after it stops. Repeat with sound off. Check the first silent screen as well as the first audible note.
 
 ## Try a small change
 
 To start with the object deck, change `options.association = CHARACTERS` in [`main()`](../src/main.c) to `options.association = OBJECTS`. Run `make`. The first row should now show a pair of cars. The first board should still have eight cards. Change to Character / Name and confirm the mixed game still works. Revert that one line when done. If a script edits and rebuilds in the same second, older Make versions can miss the change. Use `make clean && make` for a fresh build.
 
-For a change to the rules, check a normal match, a miss, a bomb on either choice and a wild match. For display work, try all three board sizes in both languages on DMG (original Game Boy) and CGB (Game Boy Color). Open a card, preview, pause and resume. The first face, the score and the remaining preview allowance should agree. For sound work, switch PCM → Game Boy → Off, then deal. Check that the clock and card flips continue in silence.
+For a change to the rules, check a normal match, a miss, a bomb on either choice and a wild match. For display work, try all three board sizes in both languages on DMG (original Game Boy) and CGB (Game Boy Color). Open a card, preview, pause and resume. The first face, the score and the remaining preview allowance should agree. For sound work, switch sound off, on and off again, then deal. Check that the clock and card flips continue in silence.

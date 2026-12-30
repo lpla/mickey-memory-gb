@@ -1,7 +1,6 @@
 /* One sequencer for the two songs and all five AdLib effects. The DOS
  * driver starts a new cue by replacing the previous one. There is no
  * mixer, sample buffer or background song underneath the board sounds. */
-#include "score.h"
 enum { FLIP = 0, MISS = 2, MATCH = 3, PREVIEW = 4, FINALE = 5, TITLE_MUSIC = 6, SILENT = 255 };
 enum { GAME_BOY, MUTED, SOUND_MODES };
 uint8_t sound_mode;
@@ -17,6 +16,10 @@ static uint16_t now(void) {
 }
 
 static void quiet(void) {
+    /* In Off mode even a zero-volume trigger can make a short click on
+     * CGB. Once idle, leave every sound register alone. */
+    if (track == SILENT)
+        return;
     track = SILENT; /* Publish first. TIM must not restart a muted cue. */
     percussion = 0;
     /* Dropping four DACs at once makes a large DC step, especially on
@@ -35,13 +38,15 @@ static void trigger(uint8_t cue) {
     quiet();
     if (sound_mode == MUTED)
         return;
-    /* One periodic oscillator per cue. Wave RAM is writable on DMG
-     * only while CH3 is idle. Pitch slides never touch the waveform. */
+    /* Load one periodic shape with CH3 idle. Bends only change pitch. */
     const uint8_t *shape = cue < FINALE ? effect_wave : music_wave;
+    /* Power cycling stops the previous fetch. Restore bias immediately
+     * so copying sixteen bytes does not create an audible DC pulse.
+     * Enabling the DAC alone leaves the channel idle until NR34. */
     NR30_REG = 0;
+    NR30_REG = 0x80;
     for (uint8_t i = 0; i < 16; ++i)
         AUD3WAVE[i] = shape[i];
-    NR30_REG = 0x80;
     delay_ticks = 1;
     score_bank = cue_bank[cue];
     event = (const uint8_t *)cue_address[cue];

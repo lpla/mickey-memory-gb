@@ -41,7 +41,7 @@ extern Table table;
 extern const uint8_t special[6][2];
 /* Lifecycle: deal once, choose one or two slots, show the event, then
  * settle once. An explosion on the first pick skips the second choice. */
-/* Public game actions cross into ROM bank 10. Standard C callers
+/* Public game actions cross into ROM bank 1. Standard C callers
  * use ordinary function calls when replaying the same deal on a host. */
 #ifdef __SDCC
 #define GAME_ACTION __banked
