@@ -21,7 +21,10 @@ build/%.o: src/%.c Makefile src/memory.h | build
 build/labels.h: tools/decks.py tools/pixels.py native/words.tsv native/portraits.bin | build
 	$(PYTHON) -B tools/decks.py
 
-build/main.o: build/labels.h src/audio.h src/native.h src/screen.h native/media.h
+build/score.h: tools/score.py native/cues.tsv | build
+	$(PYTHON) -B tools/score.py
+
+build/main.o: build/labels.h build/score.h src/audio.h src/screen.h native/media.h
 build/memory.o: src/random.h
 
 # Bank 10 starts with a 3 KiB slot for the rules. The packer checks

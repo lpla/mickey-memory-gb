@@ -69,7 +69,7 @@ static uint8_t has_words(void) {
     return options.association == WORDS || options.association >= OBJECT_WORD;
 }
 
-/* Index into the 48 illustrations in bank 9. Rows 3 and 5 reflect the
+/* Index into the 47 illustrations in bank 9. Rows 3 and 5 reflect the
  * effective rules: solo cannot change them, and 15 needs a wild card. */
 static uint8_t option_picture(uint8_t row) {
     switch (row) {
@@ -205,8 +205,8 @@ static void paper(uint8_t bank, uint8_t slot) {
 }
 
 /* Measured from the first title image to setup in the Spanish version.
- * The clock runs at 120 Hz in all sound modes. Waiting for the last audio
- * packet instead would make the muted title disappear immediately. */
+ * The clock runs at 120 Hz in all sound modes. Waiting for the final audio
+ * event instead would make the muted title disappear immediately. */
 enum { COVER_TICKS = 30 * 120 };
 
 static void cover(void) {
@@ -419,7 +419,7 @@ static void move_cursor(void) {
 static void select_card(uint8_t i) {
     if (choose(i) == IGNORE)
         return;
-    trigger(0);
+    trigger(FLIP);
     scene_start = now();
     scene = TURNING;
     flip_stage = 0;
@@ -499,7 +499,7 @@ static void playing(uint16_t t) {
     if (timed() && (uint16_t)(t - turn_tick) >= 120) {
         turn_tick += 120;
         if (--seconds == 0) {
-            trigger(2);
+            trigger(MISS);
             pause_game(1);
             return;
         }
@@ -534,7 +534,7 @@ static void playing(uint16_t t) {
         /* Time the visible page, including sound setup. An interrupt
          * during trigger() must not move the start into the next tick. */
         scene_start = now();
-        trigger(4);
+        trigger(PREVIEW);
         return;
     }
     move_cursor();
@@ -711,7 +711,7 @@ static void update(uint16_t t) {
         /* 60 PIT ticks before feedback. The original accepts early
            confirmation from tick eight, even at the slow reading speed. */
         if (feedback_due && (elapsed >= 60 || (elapsed >= 8 && ok))) {
-            trigger(table.event == EXPLOSION || table.event == MISMATCH ? 2 : 3);
+            trigger(table.event == EXPLOSION || table.event == MISMATCH ? MISS : MATCH);
             feedback_due = 0;
         }
         if (elapsed >= (3 - options.reading) * 120u || (elapsed >= 8 && ok)) {

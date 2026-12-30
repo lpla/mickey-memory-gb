@@ -1,25 +1,10 @@
-/* Tables used by main.c, screen.h and the two audio readers.
- * Values originate in the Spanish program and card sets. Repeated turn
- * times keep their original menu order. cue_offset counts 16-byte blocks,
- * native_start contains CPU addresses within the bank 7 window. */
+/* Screen data and DOS turn times in their original menu order. */
 #define FINAL_STEPS 59u
 #define CHANGES 0x4c80u
-#define PATTERNS 0x4780u
-#define BUBBLES 0x5a8fu
+#define PATTERNS 0x4000u
+#define BUBBLES 0x530fu
 static const uint16_t turn_times[] = {
     5, 10, 15, 20, 30, 60, 15, 120, 900, 20, 180, 1200, 30, 240, 1800, 0,
-};
-static const uint16_t cue_offset[] = {
-    0, 486, 1455, 1796, 2120, 3912,
-};
-static const uint16_t native_start[] = {
-    16384,
-    17374,
-};
-static const uint16_t pitch[] = {
-    0,    1798, 547, 1750, 1046, 1673, 1825, 1714, 1650, 1767, 1547, 1486,
-    1452, 1860, 711, 856,  924,  1155, 1253, 1298, 1339, 1602, 1517, 1380,
-    1783, 1849, 262, 1205, 1694, 362,  1627, 1575, 457,  45,
 };
 static const uint16_t color_table[] = {
     3104,  15692, 25270, 31743, 3104,  4501,  9023,  31743, 3104,  6354,  9565,  31743, 3104,

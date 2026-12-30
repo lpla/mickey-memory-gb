@@ -1,8 +1,4 @@
-"""Lay out the 64 banks in the order expected by the SM83 player.
-
-The linker supplies bank 0. Art uses the switchable window at $4000.
-Music packets may end at $7ff7 but never straddle a bank boundary.
-"""
+"""Place graphics, rules and register events in sixteen banks."""
 
 import hashlib
 import sys
@@ -12,8 +8,6 @@ import decks
 import pictures
 
 BANK = 16384
-PACKET = 23
-GROUP = (BANK // PACKET) * PACKET
 NATIVE = Path("native")
 
 
@@ -36,17 +30,17 @@ def graphics_banks(rules):
     yield read("cards-8", 14280)  # 1
     yield read("cards-15", 12036)  # 2
     yield read("cards-24", 15147)  # 3
-    yield read("portraits", 8902)  # 4. Closing tableau, menu face and fonts.
+    yield read("portraits", 8902) + Path("build/score.bin").read_bytes()  # 4
     es, en = decks.words(0), decks.words(1)
     if len(es) != 19584 or len(en) != 19584:
         raise ValueError("Unexpected word deck length")
     yield es[:BANK]  # 5
     yield es[BANK:] + read("finale-glove", 11072)  # 6. Ending changes and glove.
-    yield read("songs", 1920) + read("celebration", 11599)  # 7
+    yield read("celebration", 11599)  # 7
     yield en[:BANK]  # 8
     # Bank 9. Native values are 48 x 16 pixels (12 tiles). Matching
     # one value never invalidates the other six or the glove sprites.
-    values = b"".join(pictures.value(i) for i in range(48))
+    values = b"".join(pictures.value(i) for i in range(47))
     menu = pad(en[BANK:] + values, 0x3300) + pictures.reading_switch() + pictures.opponent_labels()
     # The sign belongs to the B action in pause. The illustrated guide
     # draws the same sign directly into its own page, on white paper.
@@ -74,20 +68,6 @@ def graphics_banks(rules):
     yield read("opening", 2 * 0x1300)  # 15, the two opening screens
 
 
-def music(name, blocks):
-    """16 wave bytes, flags and six bytes driving the other channels.
-
-    An end marker occupies one more record. Keep the alignment in sync
-    with next_block() in audio.h. The ISR skips the eight unused bytes.
-    """
-    stream = read(name, (blocks + 1) * PACKET)
-    for i, flags in enumerate(stream[16::PACKET]):
-        if bool(flags & 0x80) != (i == blocks):
-            raise ValueError(f"Invalid end marker in {name}, packet {i}")
-    for offset in range(0, len(stream), GROUP):
-        yield stream[offset : offset + GROUP]
-
-
 def build(program):
     start = 10 * BANK
     end = start + 0xC00
@@ -98,18 +78,9 @@ def build(program):
     rom = bytearray(program[:BANK])
     for bank in graphics_banks(program[start:end]):
         rom.extend(pad(bank))
-    for name, first, blocks in [("pcm-ending", 16, 15232), ("pcm-title", 38, 14997)]:
-        if len(rom) != first * BANK:
-            raise ValueError(f"Wrong first bank for {name}")
-        for bank in music(name, blocks):
-            rom.extend(pad(bank))
-    if len(rom) != 60 * BANK:
-        raise ValueError("Effects must begin at bank 60")
-    # Effects stream wave RAM only. Each interrupt consumes exactly 16 bytes.
-    rom.extend(read("effects", 3912 * 16).ljust(4 * BANK, b"\xff"))
-    if len(rom) != 64 * BANK or rom[0x143] != 0x80 or rom[0x147] != 0x19:
-        raise ValueError("Expected a dual-mode 1 MiB MBC5 cartridge")
-    rom[0x148] = 5
+    if len(rom) != 16 * BANK or rom[0x143] != 0x80 or rom[0x147] != 0x19:
+        raise ValueError("Expected a dual-mode 256 KiB MBC5 cartridge")
+    rom[0x148] = 3
     rom[0x14D] = (-sum(rom[0x134:0x14D]) - 25) & 255
     rom[0x14E:0x150] = b"\0\0"
     rom[0x14E:0x150] = (sum(rom) & 65535).to_bytes(2, "big")

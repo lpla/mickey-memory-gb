@@ -86,11 +86,7 @@ def value(index):
             ]
             c.text(32, 5, f"{seconds // 60:02}:{seconds % 60:02}", center=True)
     else:
-        if index == 47:
-            mark(c, "mute", 24)
-        else:
-            mark(c, "music" if index == 45 else "console", 7)
-            c.text(32, 5, "PCM" if index == 45 else "GB", center=True)
+        mark(c, "music" if index == 45 else "mute", 24)
     return c.blocks()
 
 

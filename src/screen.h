@@ -440,7 +440,7 @@ static void close_peek(void) {
 }
 
 /* Full group photograph. Each frame is only a list of changed 8x8 cells.
- * The score player already reads bank 7. Fetch the compact list once from
+ * Fetch the compact list once from
  * bank 6, then reuse the pattern dictionary in 7 for the whole frame.
  * Streaming only differences keeps the ending inside the original single animation bank. */
 static uint8_t next_frame, colors_on_screen[192];
